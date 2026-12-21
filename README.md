@@ -32,6 +32,25 @@ Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before startup to upsert an admin user. S
 
 Persistence note: the app uses SQLite at `DB_PATH` (default `./data/krikbuzz.db`). On hosts with ephemeral filesystems (e.g. Render free), data resets on redeploy/restart. For durable public data, mount a persistent disk at `/app/data` or migrate to Postgres.
 
+## Submission notes
+
+Test logins: no real credentials are committed. Create a fan account with **Sign up** in the UI. For admin, set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env` locally or in Render env vars; `.env.example` contains placeholders only.
+
+Feature status:
+
+| Requirement | Status |
+|---|---|
+| M1 auth + fan/admin roles | Done — server-enforced |
+| M2 live feed + scoreboard | Done — sequenced balls, legal-ball overs, run rate |
+| M3 realtime + replay | Done — WS fan-out, `since=<seq>` backlog then live |
+| M4 predictions + leaderboard | Done — lock at over start, 10/3 scoring |
+| M5 fan chat | Done — 5 msgs/10s/user/match, moderation → 422 |
+| M6 AI commentary + ask | Done — async commentary, grounded answers/refusals |
+| M7 product quality | Done — responsive UI, loading/empty/error, a11y basics |
+| Bonus: Redis, summaries, push, voice, Bedrock | Optional via env vars |
+
+AI usage log: `npm test` runs with no external AI keys, so commentary/ask/moderation use deterministic fallbacks. When `AI_PROVIDER` plus keys are configured, Gemini/Groq/OpenRouter/Bedrock are used only for wording/classification; answers still come from stored stats and refuse unknowns.
+
 ## Contract
 
 - `GET /api/health` → `{ "status": "ok" }`
