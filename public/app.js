@@ -130,18 +130,26 @@ function renderScore(scoreboard) {
   localStorage.setItem(`kb_score_${state.matchId}`, JSON.stringify(scoreboard));
   if (!els.scoreBody.dataset.rendered) {
     els.scoreBody.innerHTML = `
-      <div class="score-line">
-        <span class="score-team"></span>
-        <span class="score-runs"></span>
-        <span class="score-meta overs"></span>
-      </div>
-      <div class="score-meta score-sub"></div>`;
+      <div class="score-hero">
+        <div class="team-mark" aria-hidden="true"></div>
+        <div class="score-info">
+          <div class="score-team-row"><span class="score-team"></span><span class="innings-tag"></span></div>
+          <div class="score-runs"></div>
+          <div class="score-meta"><span class="overs"></span></div>
+        </div>
+        <div class="score-side">
+          <div class="score-pill"><span class="pill-label">Run rate</span><span class="score-rr"></span></div>
+          <div class="score-pill"><span class="pill-label">Bowling</span><span class="score-bowl"></span></div>
+        </div>
+      </div>`;
     els.scoreBody.dataset.rendered = '1';
   }
   els.scoreBody.querySelector('.score-team').textContent = c.battingTeam;
+  els.scoreBody.querySelector('.innings-tag').textContent = `Inn ${c.innings} · Cycle ${c.cycle}`;
   els.scoreBody.querySelector('.score-runs').textContent = `${c.runs}/${c.wickets}`;
-  els.scoreBody.querySelector('.overs').textContent = `${c.oversText} ov · RR ${c.runRate}`;
-  els.scoreBody.querySelector('.score-sub').textContent = `Bowling: ${c.bowlingTeam} · Innings ${c.innings} · Cycle ${c.cycle}`;
+  els.scoreBody.querySelector('.overs').textContent = `${c.oversText} ov`;
+  els.scoreBody.querySelector('.score-rr').textContent = c.runRate;
+  els.scoreBody.querySelector('.score-bowl').textContent = c.bowlingTeam;
   const inningsHtml = (scoreboard.innings || []).map((inn) => `
     <div class="inning-pill">
       <strong>${escapeHtml(inn.battingTeam)} ${inn.runs}/${inn.wickets}</strong>
@@ -187,8 +195,8 @@ function scheduleScoreRefresh() {
 
 function feedItem(ball) {
   const li = document.createElement('li');
-  const boundary = ball.runs === 4 || ball.runs === 6;
-  li.className = `feed-item${ball.wicket ? ' wicket' : ''}${boundary ? ' boundary' : ''}`;
+  const kind = ball.wicket ? 'wicket' : ball.runs === 6 ? 'six' : ball.runs === 4 ? 'four' : ball.runs === 0 ? 'dot' : '';
+  li.className = `feed-item${kind ? ` ${kind}` : ''}`;
   li.dataset.seq = ball.seq;
   li.innerHTML = `
     <div class="feed-top"><span>${ball.over}.${ball.ball}</span><span>${escapeHtml(ball.batsman)} vs ${escapeHtml(ball.bowler)}</span></div>
@@ -200,7 +208,9 @@ function feedItem(ball) {
 function addFeedItem(ball) {
   if (state.feedPaused) return;
   els.feedEmpty.style.display = 'none';
-  els.feed.prepend(feedItem(ball));
+  const li = feedItem(ball);
+  li.classList.add('fresh');
+  els.feed.prepend(li);
   while (els.feed.children.length > 80) els.feed.lastElementChild.remove();
 }
 
@@ -238,7 +248,7 @@ function renderPredictTarget() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'bucket';
-    btn.textContent = bucket;
+    btn.innerHTML = `<span class="bucket-label">${bucket}</span><span class="bucket-sub">runs next over</span>`;
     btn.addEventListener('click', () => submitPrediction(bucket, btn));
     els.predictButtons.appendChild(btn);
   }
@@ -271,11 +281,11 @@ function renderLeaderboard(rows) {
   state.leaderboard = rows || [];
   els.leaderboard.innerHTML = '';
   els.leaderboardEmpty.style.display = state.leaderboard.length ? 'none' : '';
-  for (const row of state.leaderboard.slice(0, 20)) {
+  state.leaderboard.slice(0, 20).forEach((row, index) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span>${escapeHtml(row.name)}</span><span class="pts">${row.points} pts · ${row.correct}✓ ${row.close}≈</span>`;
+    li.innerHTML = `<span class="rank-no">${index + 1}</span><span>${escapeHtml(row.name)}</span><span class="pts">${row.points} pts · ${row.correct}✓ ${row.close}≈</span>`;
     els.leaderboard.appendChild(li);
-  }
+  });
 }
 
 async function loadLeaderboard() {
@@ -297,7 +307,7 @@ function renderChat(messages) {
 function chatNode(msg) {
   const div = document.createElement('div');
   div.className = 'chat-msg';
-  div.innerHTML = `<strong>${escapeHtml(msg.name)}</strong> ${escapeHtml(msg.text)}<time>${escapeHtml(timeLabel(msg.createdAt))}</time>`;
+  div.innerHTML = `<div class="chat-head"><strong>${escapeHtml(msg.name)}</strong><time>${escapeHtml(timeLabel(msg.createdAt))}</time></div><span class="chat-text">${escapeHtml(msg.text)}</span>`;
   return div;
 }
 
@@ -481,7 +491,7 @@ els.askForm.addEventListener('submit', async (event) => {
 function addSummaryItem(data) {
   els.feedEmpty.style.display = 'none';
   const li = document.createElement('li');
-  li.className = 'feed-item boundary';
+  li.className = 'feed-item six fresh';
   li.innerHTML = `
     <div class="feed-top"><span>Innings ${data.innings} summary</span><span>${escapeHtml(data.score || '')}</span></div>
     <div class="feed-text">${escapeHtml(data.summary || '')}</div>
