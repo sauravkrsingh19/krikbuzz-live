@@ -385,13 +385,19 @@ function connectWS() {
     if (state.ws !== ws) return;
     setBadge('reconnecting', 'reconnecting');
     state.wsRetry += 1;
-    if (state.wsRetry <= 10) setTimeout(connectWS, Math.min(5000, 500 * Math.pow(2, state.wsRetry)));
+    const delay = Math.min(5000, 500 * Math.pow(2, Math.min(state.wsRetry, 10)));
+    setTimeout(connectWS, delay);
   };
   ws.onerror = () => {
     if (state.ws !== ws) return;
     try { ws.close(); } catch {}
   };
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (!state.ws || state.ws.readyState > WebSocket.OPEN) connectWS();
+});
 
 async function selectMatch(matchId) {
   if (!matchId || matchId === state.matchId) return;
