@@ -23,6 +23,13 @@ Copy `.env.example` to `.env` if you want an admin user or an LLM provider. `npm
 
 Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before startup to upsert an admin user. Sign in at `/admin` for the admin panel: match overview counts, user list, and per-match “Simulate ball” controls. Admin tokens can also call `POST /api/matches/:id/simulate` and `GET /api/admin/overview` / `GET /api/admin/users`; fan tokens get `403`.
 
+## Deploy for public use
+
+- **Render:** `render.yaml` is included. Push the repo, create a Blueprint, and set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in the dashboard. `AUTH_SECRET` is generated automatically.
+- **Docker/VPS:** `Dockerfile` + `.dockerignore` are included. Run the container with env vars `PORT`, `HOST=0.0.0.0`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `AI_PROVIDER`/keys, `REDIS_URL`, `VAPID_*`.
+
+Persistence note: the app uses SQLite at `DB_PATH` (default `./data/krikbuzz.db`). On hosts with ephemeral filesystems (e.g. Render free), data resets on redeploy/restart. For durable public data, mount a persistent disk at `/app/data` or migrate to Postgres.
+
 ## Contract
 
 - `GET /api/health` → `{ "status": "ok" }`
