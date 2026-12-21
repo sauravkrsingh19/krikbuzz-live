@@ -58,15 +58,24 @@ select {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 8px 10px;
-  width: 100%;
-  max-width: 240px;
+  width: 200px;
+  max-width: 62vw;
   text-overflow: ellipsis;
 }
 h1, h2, h3 { margin: 0; font-size: 1.05rem; }
 .subhead { margin: 14px 0 8px; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .muted { color: var(--muted); }
 .empty { margin: 8px 0 0; font-size: .9rem; }
-.badge { font-size: .75rem; padding: 4px 8px; border-radius: 999px; background: #223056; color: var(--muted); }
+.badge {
+  font-size: .75rem;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #223056;
+  color: var(--muted);
+  display: inline-block;
+  min-width: 96px;
+  text-align: center;
+}
 .badge.live { color: #052e16; background: var(--accent); font-weight: 700; }
 .badge.reconnecting { color: #431407; background: #fdba74; }
 .badge.offline { color: #fff; background: var(--danger); }

@@ -313,10 +313,12 @@ function connectWS() {
   setBadge('connecting', '');
 
   ws.onopen = () => {
+    if (state.ws !== ws) return;
     state.wsRetry = 0;
     setBadge('live', 'live');
   };
   ws.onmessage = (event) => {
+    if (state.ws !== ws) return;
     let msg;
     try { msg = JSON.parse(event.data); } catch { return; }
     if (msg.type === 'ball') {
@@ -338,11 +340,13 @@ function connectWS() {
     }
   };
   ws.onclose = () => {
+    if (state.ws !== ws) return;
     setBadge('reconnecting', 'reconnecting');
     state.wsRetry += 1;
     if (state.wsRetry <= 10) setTimeout(connectWS, Math.min(5000, 500 * Math.pow(2, state.wsRetry)));
   };
   ws.onerror = () => {
+    if (state.ws !== ws) return;
     try { ws.close(); } catch {}
   };
 }
