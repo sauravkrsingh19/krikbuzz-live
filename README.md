@@ -21,7 +21,7 @@ Copy `.env.example` to `.env`-style environment variables if you want an admin u
 
 ## Admin
 
-Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before startup to upsert an admin user. Admin tokens can call `POST /api/matches/:id/simulate`; fan tokens get `403`.
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before startup to upsert an admin user. Sign in at `/admin` for the admin panel: match overview counts, user list, and per-match “Simulate ball” controls. Admin tokens can also call `POST /api/matches/:id/simulate` and `GET /api/admin/overview` / `GET /api/admin/users`; fan tokens get `403`.
 
 ## Contract
 

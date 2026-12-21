@@ -10,6 +10,7 @@ import {
   verifyPassword
 } from './auth.js';
 import {
+  adminOverview,
   createUser,
   cryptoRandomId,
   deletePushSubscription,
@@ -17,6 +18,7 @@ import {
   insertChatMessage,
   insertPrediction,
   latestBallSeq,
+  listUsers,
   upsertPushSubscription,
   userByEmail
 } from './db.js';
@@ -216,6 +218,16 @@ export function createApp({ db }) {
     const answer = await answerQuestion(question, stats);
     return res.json({ answer });
   }));
+
+  app.get('/admin', (req, res) => res.redirect('/admin.html'));
+
+  app.get('/api/admin/users', authMiddleware(db), requireRole('admin'), (req, res) => {
+    res.json({ users: listUsers(db) });
+  });
+
+  app.get('/api/admin/overview', authMiddleware(db), requireRole('admin'), (req, res) => {
+    res.json({ matches: adminOverview(db) });
+  });
 
   app.get('/api/push/config', (req, res) => {
     res.json(req.app.locals.pushConfig || { enabled: false, publicKey: null });

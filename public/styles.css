@@ -169,3 +169,10 @@ input:focus, button:focus-visible { outline: 2px solid var(--accent-2); outline-
   .layout { grid-template-columns: 1.1fr .9fr; }
   .scorecard { grid-column: 1 / -1; }
 }
+.admin .card h2 { margin-bottom: 10px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; }
+.simulate-btn { background: var(--accent-2); color: #04121f; }
+a { color: var(--accent-2); }

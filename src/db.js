@@ -405,6 +405,22 @@ export function getInningsSummary(db, matchId, cycle, innings) {
   `).get(matchId, cycle, innings) ?? null;
 }
 
+export function listUsers(db) {
+  return db.prepare('SELECT id, email, name, role, created_at FROM users ORDER BY created_at ASC').all();
+}
+
+export function adminOverview(db) {
+  return db.prepare(`
+    SELECT m.id, m.name, m.status, m.team1, m.team2,
+      (SELECT COUNT(*) FROM balls b WHERE b.match_id = m.id) AS balls,
+      (SELECT COUNT(*) FROM predictions p WHERE p.match_id = m.id) AS predictions,
+      (SELECT COUNT(*) FROM chat_messages c WHERE c.match_id = m.id) AS chat_messages,
+      (SELECT MAX(b.seq) FROM balls b WHERE b.match_id = m.id) AS latest_seq
+    FROM matches m
+    ORDER BY m.created_at ASC
+  `).all();
+}
+
 export function cryptoRandomId() {
   return randomUUID();
 }

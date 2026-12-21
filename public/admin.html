@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>Krikbuzz Admin</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Krikbuzz <span>Admin</span></div>
+    <div id="authArea" class="auth-area" aria-live="polite"></div>
+  </header>
+
+  <main class="layout admin">
+    <section id="loginCard" class="card" hidden>
+      <h1>Admin sign in</h1>
+      <form id="loginForm" class="composer" style="flex-direction:column; align-items:stretch;">
+        <label for="email">Email</label>
+        <input id="email" type="email" required autocomplete="email" />
+        <label for="password">Password</label>
+        <input id="password" type="password" required autocomplete="current-password" />
+        <p id="loginMsg" class="muted" role="alert"></p>
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="deniedCard" class="card" hidden>
+      <h1>Admins only</h1>
+      <p class="muted">This account does not have the admin role.</p>
+      <p><a href="/">← Back to live match centre</a></p>
+    </section>
+
+    <section id="adminPanel" hidden>
+      <div class="card">
+        <div class="card-head"><h1>Overview</h1><button id="refreshBtn" class="ghost" type="button">Refresh</button></div>
+        <div id="totals" class="innings"></div>
+      </div>
+
+      <div class="card">
+        <h2>Matches</h2>
+        <div class="table-wrap"><table id="matchesTable">
+          <thead><tr><th>Match</th><th>Teams</th><th>Balls</th><th>Predictions</th><th>Chat</th><th>Latest seq</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <h2>Users</h2>
+        <div class="table-wrap"><table id="usersTable">
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/admin.js" type="module"></script>
+</body>
+</html>

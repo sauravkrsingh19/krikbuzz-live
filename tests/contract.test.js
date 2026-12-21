@@ -92,6 +92,17 @@ test('krikbuzz live contract', async (t) => {
   const adminToken = res.body.token;
   assert.equal(res.body.user.role, 'admin');
 
+  res = await api(port, '/api/admin/overview');
+  assert.equal(res.status, 401);
+  res = await api(port, '/api/admin/overview', { token: fanToken });
+  assert.equal(res.status, 403);
+  res = await api(port, '/api/admin/overview', { token: adminToken });
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.body.matches));
+  res = await api(port, '/api/admin/users', { token: adminToken });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.users.some((u) => u.email === 'admin@test.local' && u.role === 'admin'));
+
   // Live balls endpoint + websocket replay
   await waitFor(async () => {
     const r = await api(port, '/api/matches/demo/balls?since=0');
@@ -114,6 +125,16 @@ test('krikbuzz live contract', async (t) => {
   const rest = await api(port, `/api/matches/demo/balls?since=${lastSeq}`);
   assert.ok(rest.body.balls.length >= replay.length);
   assert.ok(rest.body.balls.every((b) => b.seq > lastSeq));
+
+  // Freeze simulators so prediction locking is deterministic.
+  for (const simulator of ctx.simulators.values()) simulator.stop();
+
+  // Bowl to the start of a fresh over so the prediction target is stable.
+  for (let i = 0; i < 12; i += 1) {
+    const match = await api(port, '/api/matches/demo');
+    if (match.body.nextOver?.current?.ballInOver === 0) break;
+    ctx.simulator.produceBall();
+  }
 
   // Predictions (retry because the simulator may start the target over mid-request)
   let target;
@@ -146,12 +167,14 @@ test('krikbuzz live contract', async (t) => {
   });
   assert.equal(res.status, 409);
 
-  // Wait for the predicted over to complete, then verify scoring.
-  await waitFor(async () => {
-    const r = await api(port, `/api/matches/demo/balls?since=0`);
-    const overBalls = r.body.balls.filter((b) => b.cycle === target.cycle && b.innings === target.innings && b.over === target.over);
-    return overBalls.length >= 6 ? overBalls : null;
-  }, 12000);
+  // Bowl the predicted over manually (simulators are stopped) until it is scored.
+  let scored = false;
+  for (let i = 0; i < 10 && !scored; i += 1) {
+    ctx.simulator.produceBall();
+    const lbCheck = await api(port, '/api/matches/demo/leaderboard');
+    scored = lbCheck.body.leaderboard.some((r) => r.name === 'Fan Test');
+  }
+  assert.ok(scored, 'prediction should be scored after the over completes');
 
   const after = await api(port, `/api/matches/demo/balls?since=0`);
   const overBalls = after.body.balls.filter((b) => b.cycle === target.cycle && b.innings === target.innings && b.over === target.over);
