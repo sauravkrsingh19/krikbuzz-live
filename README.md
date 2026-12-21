@@ -1,0 +1,62 @@
+# Krikbuzz Live
+
+A mobile-first live cricket match centre: sequenced ball feed, sub-second WebSocket fan-out with reconnect replay, predictions + leaderboard, moderated fan chat, and grounded "Ask the match" answers.
+
+## Stack
+
+- Node.js 22.5+ (uses built-in `node:sqlite`, `node:test`, `fetch`)
+- Express + `ws`
+- Vanilla JS PWA in `public/`
+
+## Quick start
+
+```bash
+npm install
+npm start
+```
+
+Open http://localhost:3000. The demo match (`demo`) starts automatically and bowls at least one legal delivery every `BALL_INTERVAL_MS` (default 3000 ms), looping forever through repeated innings cycles.
+
+Copy `.env.example` to `.env`-style environment variables if you want an admin user or an LLM provider.
+
+## Admin
+
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before startup to upsert an admin user. Admin tokens can call `POST /api/matches/:id/simulate`; fan tokens get `403`.
+
+## Contract
+
+- `GET /api/health` → `{ "status": "ok" }`
+- `POST /api/auth/signup` `{email,password,name}` / `POST /api/auth/login` `{email,password}` → `{ token, user }`
+- `GET /api/matches`, `GET /api/matches/:id`, `GET /api/matches/:id/balls?since=<seq>` → `{ balls: [...] }`
+- `GET /api/matches/:id/leaderboard` → `{ leaderboard: [...] }`
+- `GET /api/matches/:id/chat`, `POST /api/matches/:id/chat` `{text}`
+- `POST /api/matches/:id/ask` `{question}` → `{ answer }`
+- `POST /api/matches/:id/predictions` `{innings, over, bucket}` where bucket is `0-5`, `6-10`, `11+`
+- `POST /api/matches/:id/simulate` — admin only
+- WebSocket `/ws?matchId=<id>&since=<seq>` streams `{ "type": "ball", "seq": n, ... }` plus chat/leaderboard/AI commentary messages.
+
+## Realtime replay
+
+Every delivery is stored with a monotonically increasing `seq`. On WS connect the server sends all balls with `seq > since` from SQLite first, then live balls. Because replay is DB-backed, a fan who drops offline catches up in order before new balls arrive.
+
+## Predictions
+
+Fans predict the next unstarted over. The target is locked once the first ball of that over is bowled; one prediction per fan per over per cycle. After six legal balls the over is scored: exact bucket = 10 pts, next higher bucket = 3 pts, otherwise 0.
+
+## AI guardrails
+
+- Ball commentary is generated from the stored delivery row only and is produced asynchronously so it never blocks the live feed.
+- "Ask the match" answers supported stat questions (score, overs, run rate, wickets, top scorer, best bowler, next over, recent balls) directly from SQL aggregates. Unknown questions get a refusal unless an LLM provider is configured; when configured, the model receives only the stored stats JSON and is instructed never to invent numbers.
+- Chat moderation combines local abuse rules with an optional LLM classifier. Blocked messages return HTTP 422; chat is rate-limited to 5 messages / 10 s / user / match.
+
+## Tests
+
+```bash
+npm test
+```
+
+`tests/contract.test.js` boots the server on an ephemeral port with a temp DB and verifies health, auth/roles, sequenced REST replay, WS replay ordering, prediction locking/scoring, chat rate limit + moderation, grounded ask, and admin-only simulate.
+
+## PWA / offline
+
+`public/manifest.json` + `public/sw.js` cache the app shell and API reads. The last scoreboard is also kept in `localStorage`, so the scorecard can render from cache when the network drops.

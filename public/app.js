@@ -1,0 +1,434 @@
+const state = {
+  matchId: 'demo',
+  lastSeq: 0,
+  token: localStorage.getItem('kb_token') || null,
+  user: JSON.parse(localStorage.getItem('kb_user') || 'null'),
+  nextOver: null,
+  feedPaused: false,
+  ws: null,
+  wsRetry: 0,
+  scoreTimer: null,
+  authMode: 'login',
+  leaderboard: []
+};
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  authArea: $('authArea'),
+  connBadge: $('connBadge'),
+  scoreBody: $('scoreBody'),
+  inningsList: $('inningsList'),
+  feed: $('feed'),
+  feedEmpty: $('feedEmpty'),
+  feedToggle: $('feedToggle'),
+  predictTarget: $('predictTarget'),
+  predictButtons: $('predictButtons'),
+  predictMsg: $('predictMsg'),
+  leaderboard: $('leaderboard'),
+  leaderboardEmpty: $('leaderboardEmpty'),
+  chatLog: $('chatLog'),
+  chatEmpty: $('chatEmpty'),
+  chatForm: $('chatForm'),
+  chatInput: $('chatInput'),
+  chatMsg: $('chatMsg'),
+  askForm: $('askForm'),
+  askInput: $('askInput'),
+  askAnswer: $('askAnswer'),
+  modal: $('modal'),
+  modalTitle: $('modalTitle'),
+  authForm: $('authForm'),
+  authName: $('authName'),
+  authEmail: $('authEmail'),
+  authPassword: $('authPassword'),
+  authMsg: $('authMsg'),
+  authToggle: $('authToggle')
+};
+
+async function api(path, { method = 'GET', body } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      ...(state.token ? { authorization: `Bearer ${state.token}` } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+function setBadge(text, cls) {
+  els.connBadge.textContent = text;
+  els.connBadge.className = `badge ${cls || ''}`;
+}
+
+function renderAuth() {
+  if (state.user) {
+    els.authArea.innerHTML = `<span class="user-chip">${escapeHtml(state.user.name)}</span><button class="ghost" id="logoutBtn" type="button">Log out</button>`;
+    $('logoutBtn').addEventListener('click', () => {
+      state.token = null;
+      state.user = null;
+      localStorage.removeItem('kb_token');
+      localStorage.removeItem('kb_user');
+      renderAuth();
+    });
+  } else {
+    els.authArea.innerHTML = `<button class="ghost" id="loginBtn" type="button">Sign in</button>`;
+    $('loginBtn').addEventListener('click', () => openAuth('login'));
+  }
+}
+
+function openAuth(mode = 'login') {
+  state.authMode = mode;
+  els.modal.hidden = false;
+  els.modalTitle.textContent = mode === 'login' ? 'Sign in' : 'Create account';
+  els.authToggle.textContent = mode === 'login' ? 'Need an account? Sign up' : 'Have an account? Sign in';
+  els.authName.style.display = mode === 'signup' ? '' : 'none';
+  els.authMsg.textContent = '';
+  els.authEmail.focus();
+}
+
+function closeAuth() {
+  els.modal.hidden = true;
+  els.authForm.reset();
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function timeLabel(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function renderScore(scoreboard) {
+  if (!scoreboard?.current) {
+    els.scoreBody.innerHTML = '<p class="muted">Waiting for the first ball…</p>';
+    els.inningsList.innerHTML = '';
+    return;
+  }
+  const c = scoreboard.current;
+  localStorage.setItem(`kb_score_${state.matchId}`, JSON.stringify(scoreboard));
+  els.scoreBody.innerHTML = `
+    <div class="score-line">
+      <span class="score-team">${escapeHtml(c.battingTeam)}</span>
+      <span class="score-runs">${c.runs}/${c.wickets}</span>
+      <span class="score-meta overs">${c.oversText} ov · RR ${c.runRate}</span>
+    </div>
+    <div class="score-meta">Bowling: ${escapeHtml(c.bowlingTeam)} · Innings ${c.innings} · Cycle ${c.cycle}</div>`;
+  els.inningsList.innerHTML = (scoreboard.innings || []).map((inn) => `
+    <div class="inning-pill">
+      <strong>${escapeHtml(inn.battingTeam)} ${inn.runs}/${inn.wickets}</strong>
+      ${inn.oversText} ov · RR ${inn.runRate}${inn.complete ? ' · done' : ''}
+    </div>`).join('');
+}
+
+function renderOfflineScore() {
+  const raw = localStorage.getItem(`kb_score_${state.matchId}`);
+  if (!raw) return false;
+  try {
+    renderScore(JSON.parse(raw));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function refreshMatch() {
+  try {
+    const data = await api(`/api/matches/${state.matchId}`);
+    state.nextOver = data.nextOver || null;
+    renderScore(data.scoreboard);
+    renderPredictTarget();
+  } catch (err) {
+    if (!renderOfflineScore()) {
+      els.scoreBody.innerHTML = `<p class="muted">Could not load score (${escapeHtml(err.message)}).</p>`;
+    }
+  }
+}
+
+function scheduleScoreRefresh() {
+  if (state.scoreTimer) return;
+  state.scoreTimer = setTimeout(() => {
+    state.scoreTimer = null;
+    refreshMatch();
+  }, 250);
+}
+
+function feedItem(ball) {
+  const li = document.createElement('li');
+  const boundary = ball.runs === 4 || ball.runs === 6;
+  li.className = `feed-item${ball.wicket ? ' wicket' : ''}${boundary ? ' boundary' : ''}`;
+  li.dataset.seq = ball.seq;
+  li.innerHTML = `
+    <div class="feed-top"><span>${ball.over}.${ball.ball}</span><span>${escapeHtml(ball.batsman)} vs ${escapeHtml(ball.bowler)}</span></div>
+    <div class="feed-text">${escapeHtml(ball.aiCommentary || ball.commentary || `${ball.runs} run(s)${ball.wicket ? ', wicket' : ''}`)}</div>
+    <div class="ai"></div>`;
+  return li;
+}
+
+function addFeedItem(ball) {
+  if (state.feedPaused) return;
+  els.feedEmpty.style.display = 'none';
+  els.feed.prepend(feedItem(ball));
+  while (els.feed.children.length > 80) els.feed.lastElementChild.remove();
+}
+
+async function loadRecentBalls() {
+  try {
+    const data = await api(`/api/matches/${state.matchId}/balls?since=0`);
+    state.lastSeq = Math.max(state.lastSeq, data.latestSeq || 0);
+    localStorage.setItem(`kb_lastSeq_${state.matchId}`, String(state.lastSeq));
+    const recent = (data.balls || []).slice(-80).reverse();
+    els.feed.innerHTML = '';
+    for (const ball of recent) els.feed.appendChild(feedItem(ball));
+    els.feedEmpty.style.display = recent.length ? 'none' : '';
+  } catch (err) {
+    els.feedEmpty.textContent = `Could not load feed (${err.message}).`;
+  }
+}
+
+function applyAiCommentary(seq, text) {
+  const li = els.feed.querySelector(`li[data-seq="${seq}"]`);
+  if (!li) return;
+  const ai = li.querySelector('.ai');
+  if (ai && text) ai.textContent = `AI: ${text}`;
+}
+
+function renderPredictTarget() {
+  const t = state.nextOver;
+  if (!t) {
+    els.predictTarget.textContent = 'Loading next over…';
+    els.predictButtons.innerHTML = '';
+    return;
+  }
+  els.predictTarget.textContent = `Predict innings ${t.innings}, over ${t.over} (cycle ${t.cycle})`;
+  els.predictButtons.innerHTML = '';
+  for (const bucket of ['0-5', '6-10', '11+']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bucket';
+    btn.textContent = bucket;
+    btn.addEventListener('click', () => submitPrediction(bucket, btn));
+    els.predictButtons.appendChild(btn);
+  }
+}
+
+async function submitPrediction(bucket, btn) {
+  if (!state.user) {
+    openAuth('signup');
+    return;
+  }
+  if (!state.nextOver) return;
+  els.predictMsg.textContent = 'Locking prediction…';
+  for (const b of els.predictButtons.children) b.disabled = true;
+  try {
+    await api(`/api/matches/${state.matchId}/predictions`, {
+      method: 'POST',
+      body: { innings: state.nextOver.innings, over: state.nextOver.over, bucket }
+    });
+    btn.classList.add('active');
+    els.predictMsg.textContent = 'Locked in. Good luck!';
+    loadLeaderboard();
+  } catch (err) {
+    els.predictMsg.textContent = err.status === 409 ? 'That over is locked or already predicted.' : err.message;
+  } finally {
+    for (const b of els.predictButtons.children) b.disabled = false;
+  }
+}
+
+function renderLeaderboard(rows) {
+  state.leaderboard = rows || [];
+  els.leaderboard.innerHTML = '';
+  els.leaderboardEmpty.style.display = state.leaderboard.length ? 'none' : '';
+  for (const row of state.leaderboard.slice(0, 20)) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${escapeHtml(row.name)}</span><span class="pts">${row.points} pts · ${row.correct}✓ ${row.close}≈</span>`;
+    els.leaderboard.appendChild(li);
+  }
+}
+
+async function loadLeaderboard() {
+  try {
+    const data = await api(`/api/matches/${state.matchId}/leaderboard`);
+    renderLeaderboard(data.leaderboard || []);
+  } catch {
+    // leaderboard is non-critical
+  }
+}
+
+function renderChat(messages) {
+  els.chatLog.innerHTML = '';
+  els.chatEmpty.style.display = messages.length ? 'none' : '';
+  for (const msg of messages.slice(-60)) els.chatLog.appendChild(chatNode(msg));
+  els.chatLog.scrollTop = els.chatLog.scrollHeight;
+}
+
+function chatNode(msg) {
+  const div = document.createElement('div');
+  div.className = 'chat-msg';
+  div.innerHTML = `<strong>${escapeHtml(msg.name)}</strong> ${escapeHtml(msg.text)}<time>${escapeHtml(timeLabel(msg.createdAt))}</time>`;
+  return div;
+}
+
+function appendChat(msg) {
+  els.chatEmpty.style.display = 'none';
+  els.chatLog.appendChild(chatNode(msg));
+  while (els.chatLog.children.length > 80) els.chatLog.firstElementChild.remove();
+  els.chatLog.scrollTop = els.chatLog.scrollHeight;
+}
+
+async function loadChat() {
+  try {
+    const data = await api(`/api/matches/${state.matchId}/chat`);
+    renderChat(data.messages || []);
+  } catch {
+    // non-critical
+  }
+}
+
+function connectWS() {
+  if (state.ws) {
+    try { state.ws.close(); } catch {}
+  }
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws?matchId=${encodeURIComponent(state.matchId)}&since=${state.lastSeq}`);
+  state.ws = ws;
+  setBadge('connecting', '');
+
+  ws.onopen = () => {
+    state.wsRetry = 0;
+    setBadge('live', 'live');
+    loadRecentBalls();
+  };
+  ws.onmessage = (event) => {
+    let msg;
+    try { msg = JSON.parse(event.data); } catch { return; }
+    if (msg.type === 'ball') {
+      if (msg.seq > state.lastSeq) {
+        state.lastSeq = msg.seq;
+        localStorage.setItem(`kb_lastSeq_${state.matchId}`, String(state.lastSeq));
+      }
+      addFeedItem(msg);
+      scheduleScoreRefresh();
+    } else if (msg.type === 'chat') {
+      appendChat(msg.message);
+    } else if (msg.type === 'leaderboard') {
+      renderLeaderboard(msg.leaderboard || []);
+    } else if (msg.type === 'ai_commentary') {
+      applyAiCommentary(msg.seq, msg.text);
+    } else if (msg.type === 'over_scored') {
+      refreshMatch();
+      loadLeaderboard();
+    }
+  };
+  ws.onclose = () => {
+    setBadge('reconnecting', 'reconnecting');
+    state.wsRetry += 1;
+    if (state.wsRetry <= 10) setTimeout(connectWS, Math.min(5000, 500 * Math.pow(2, state.wsRetry)));
+  };
+  ws.onerror = () => {
+    try { ws.close(); } catch {}
+  };
+}
+
+async function loadMatches() {
+  try {
+    const data = await api('/api/matches');
+    const matches = data.matches || [];
+    const demo = matches.find((m) => m.id === 'demo') || matches[0];
+    if (!demo) throw new Error('no matches available');
+    state.matchId = demo.id;
+    state.lastSeq = Number(localStorage.getItem(`kb_lastSeq_${state.matchId}`) || 0);
+    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat()]);
+    connectWS();
+  } catch (err) {
+    els.scoreBody.innerHTML = `<p class="muted">Could not load matches: ${escapeHtml(err.message)}</p>`;
+    setBadge('offline', 'offline');
+  }
+}
+
+els.authForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  els.authMsg.textContent = '';
+  const payload = {
+    email: els.authEmail.value.trim(),
+    password: els.authPassword.value
+  };
+  if (state.authMode === 'signup') payload.name = els.authName.value.trim();
+  try {
+    const data = await api(`/api/auth/${state.authMode}`, { method: 'POST', body: payload });
+    state.token = data.token;
+    state.user = data.user;
+    localStorage.setItem('kb_token', state.token);
+    localStorage.setItem('kb_user', JSON.stringify(state.user));
+    closeAuth();
+    renderAuth();
+    els.chatMsg.textContent = 'Signed in. You can now chat and predict.';
+  } catch (err) {
+    els.authMsg.textContent = err.message;
+  }
+});
+
+els.authToggle.addEventListener('click', () => {
+  openAuth(state.authMode === 'login' ? 'signup' : 'login');
+});
+
+els.modal.addEventListener('click', (event) => {
+  if (event.target === els.modal) closeAuth();
+});
+
+els.feedToggle.addEventListener('click', () => {
+  state.feedPaused = !state.feedPaused;
+  els.feedToggle.textContent = state.feedPaused ? 'Resume' : 'Pause';
+  if (!state.feedPaused) loadRecentBalls();
+});
+
+els.chatForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const text = els.chatInput.value.trim();
+  if (!text) return;
+  if (!state.user) {
+    openAuth('signup');
+    return;
+  }
+  els.chatMsg.textContent = '';
+  try {
+    await api(`/api/matches/${state.matchId}/chat`, { method: 'POST', body: { text } });
+    els.chatInput.value = '';
+  } catch (err) {
+    els.chatMsg.textContent = err.status === 429 ? 'Slow down — max 5 messages per 10 seconds.' : err.message;
+  }
+});
+
+els.askForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const question = els.askInput.value.trim();
+  if (!question) return;
+  els.askAnswer.textContent = 'Thinking…';
+  try {
+    const data = await api(`/api/matches/${state.matchId}/ask`, { method: 'POST', body: { question } });
+    els.askAnswer.textContent = data.answer || 'No answer.';
+  } catch (err) {
+    els.askAnswer.textContent = err.message;
+  }
+});
+
+renderAuth();
+loadMatches();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}

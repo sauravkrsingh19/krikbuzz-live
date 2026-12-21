@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>Krikbuzz Live</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Krikbuzz <span>Live</span></div>
+    <div id="authArea" class="auth-area" aria-live="polite"></div>
+  </header>
+
+  <main class="layout">
+    <section class="card scorecard" aria-labelledby="scoreTitle">
+      <div class="card-head">
+        <h1 id="scoreTitle">Live score</h1>
+        <span id="connBadge" class="badge">connecting</span>
+      </div>
+      <div id="scoreBody" class="score-body" aria-live="polite">
+        <p class="muted">Loading match…</p>
+      </div>
+      <div id="inningsList" class="innings"></div>
+    </section>
+
+    <section class="card" aria-labelledby="feedTitle">
+      <div class="card-head">
+        <h2 id="feedTitle">Ball by ball</h2>
+        <button id="feedToggle" class="ghost" type="button">Pause</button>
+      </div>
+      <ol id="feed" class="feed" aria-live="polite" aria-relevant="additions"></ol>
+      <p id="feedEmpty" class="muted empty">No deliveries yet. The simulator will start shortly.</p>
+    </section>
+
+    <section class="card" aria-labelledby="predictTitle">
+      <div class="card-head">
+        <h2 id="predictTitle">Predict next over</h2>
+      </div>
+      <p id="predictTarget" class="muted">Loading…</p>
+      <div id="predictButtons" class="bucket-row" role="group" aria-label="Runs bucket prediction"></div>
+      <p id="predictMsg" class="muted" role="status"></p>
+      <h3 class="subhead">Leaderboard</h3>
+      <ol id="leaderboard" class="leaderboard"></ol>
+      <p id="leaderboardEmpty" class="muted empty">No scored predictions yet.</p>
+    </section>
+
+    <section class="card" aria-labelledby="chatTitle">
+      <div class="card-head">
+        <h2 id="chatTitle">Fan chat</h2>
+      </div>
+      <div id="chatLog" class="chat-log" aria-live="polite"></div>
+      <p id="chatEmpty" class="muted empty">No messages yet. Say hello.</p>
+      <form id="chatForm" class="composer">
+        <label class="sr-only" for="chatInput">Chat message</label>
+        <input id="chatInput" name="text" maxlength="280" placeholder="Cheer for your team…" autocomplete="off" />
+        <button type="submit">Send</button>
+      </form>
+      <p id="chatMsg" class="muted" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="askTitle">
+      <div class="card-head">
+        <h2 id="askTitle">Ask the match</h2>
+      </div>
+      <form id="askForm" class="composer">
+        <label class="sr-only" for="askInput">Ask a question</label>
+        <input id="askInput" name="question" placeholder="Who is the top scorer?" autocomplete="off" />
+        <button type="submit">Ask</button>
+      </form>
+      <div id="askAnswer" class="answer" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 id="modalTitle">Sign in</h2>
+      <form id="authForm">
+        <label for="authName">Name</label>
+        <input id="authName" name="name" autocomplete="name" />
+        <label for="authEmail">Email</label>
+        <input id="authEmail" name="email" type="email" required autocomplete="email" />
+        <label for="authPassword">Password</label>
+        <input id="authPassword" name="password" type="password" required minlength="6" autocomplete="current-password" />
+        <p id="authMsg" class="muted" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" id="authToggle" class="ghost">Need an account? Sign up</button>
+          <button type="submit">Sign in</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
