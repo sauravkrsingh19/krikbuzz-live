@@ -15,7 +15,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. The demo match (`demo`) starts automatically and bowls at least one legal delivery every `BALL_INTERVAL_MS` (default 3000 ms), looping forever through repeated innings cycles.
+Open http://localhost:3000. Several simulated matches are seeded (`demo`, `ind-sa`, `eng-aus`, `pak-nz`, `wi-sl`) and the UI has a match selector. The required `demo` match (India vs Australia) always stays live and bowls at least one legal delivery every `BALL_INTERVAL_MS` (default 3000 ms), looping forever through repeated innings cycles. These are simulated fixtures, not real-life results.
 
 Copy `.env.example` to `.env`-style environment variables if you want an admin user or an LLM provider.
 

@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { initDb, upsertAdmin } from './db.js';
+import { initDb, listMatches, upsertAdmin } from './db.js';
 import { hashPassword } from './auth.js';
 import { createApp } from './app.js';
 import { attachRealtime } from './realtime.js';
@@ -23,14 +23,18 @@ export async function startServer({
   const app = createApp({ db });
   const server = createServer(app);
   const realtime = attachRealtime(server, db);
-  const simulator = runSimulator
-    ? createSimulator({ db, realtime, matchId: 'demo', intervalMs: ballIntervalMs })
-    : null;
+  const simulators = new Map();
+  if (runSimulator) {
+    for (const match of listMatches(db).filter((m) => m.status === 'live')) {
+      simulators.set(match.id, createSimulator({ db, realtime, matchId: match.id, intervalMs: ballIntervalMs }));
+    }
+  }
 
   app.locals.realtime = realtime;
-  app.locals.simulator = simulator;
+  app.locals.simulator = simulators.get('demo') || null;
+  app.locals.simulators = simulators;
 
-  if (simulator) simulator.start();
+  for (const simulator of simulators.values()) simulator.start();
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -45,10 +49,11 @@ export async function startServer({
     app,
     db,
     realtime,
-    simulator,
+    simulators,
+    simulator: simulators.get('demo') || null,
     port: actualPort,
     close: async () => {
-      if (simulator) simulator.stop();
+      for (const simulator of simulators.values()) simulator.stop();
       realtime.close();
       await new Promise((resolve) => server.close(resolve));
       db.close();

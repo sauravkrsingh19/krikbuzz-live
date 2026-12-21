@@ -18,7 +18,10 @@
     <section class="card scorecard" aria-labelledby="scoreTitle">
       <div class="card-head">
         <h1 id="scoreTitle">Live score</h1>
-        <span id="connBadge" class="badge">connecting</span>
+        <div class="head-actions">
+          <select id="matchSelect" aria-label="Select match"></select>
+          <span id="connBadge" class="badge">connecting</span>
+        </div>
       </div>
       <div id="scoreBody" class="score-body" aria-live="polite">
         <p class="muted">Loading match…</p>

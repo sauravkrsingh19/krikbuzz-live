@@ -1,6 +1,7 @@
 import {
   allBallsForMatch,
   getBallBySeq,
+  getMatch,
   getSimState,
   insertBall,
   saveSimState,
@@ -49,11 +50,14 @@ function pickWeighted() {
 }
 
 export function ensureSimState(db, matchId = 'demo') {
+  const match = getMatch(db, matchId);
+  const team1 = match?.team1 || 'India';
+  const team2 = match?.team2 || 'Australia';
   const existing = getSimState(db, matchId);
   if (existing) {
-    return { ...existing };
+    return { ...existing, team1, team2 };
   }
-  const state = initialState(matchId);
+  const state = initialState(matchId, team1, team2);
   const balls = allBallsForMatch(db, matchId);
   for (const ball of balls) {
     advanceState(state, { runs: ball.runs, wicket: ball.wicket ? 1 : 0 });

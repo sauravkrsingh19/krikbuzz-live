@@ -26,6 +26,7 @@ import {
   getNextPredictionTarget,
   getRecentChat,
   getScoreboard,
+  getTailBalls,
   listMatchPayload,
   serializeChat,
   serializePrediction
@@ -94,7 +95,14 @@ export function createApp({ db }) {
     const match = getMatch(db, req.params.id);
     if (!match) return res.status(404).json({ error: 'match not found' });
     return res.json({
-      match: { id: match.id, name: match.name, status: match.status, createdAt: match.created_at },
+      match: {
+        id: match.id,
+        name: match.name,
+        status: match.status,
+        team1: match.team1 || 'India',
+        team2: match.team2 || 'Australia',
+        createdAt: match.created_at
+      },
       scoreboard: getScoreboard(db, match.id),
       nextOver: getNextPredictionTarget(db, match.id)
     });
@@ -104,6 +112,14 @@ export function createApp({ db }) {
     const match = getMatch(db, req.params.id);
     if (!match) return res.status(404).json({ error: 'match not found' });
     const since = Number.parseInt(req.query.since || '0', 10) || 0;
+    if (req.query.tail) {
+      return res.json({
+        balls: getTailBalls(db, match.id, req.query.tail),
+        since,
+        latestSeq: latestBallSeq(db, match.id),
+        tail: true
+      });
+    }
     return res.json({
       balls: getBallsSince(db, match.id, since),
       since,
@@ -202,9 +218,9 @@ export function createApp({ db }) {
   app.post('/api/matches/:id/simulate', authMiddleware(db), requireRole('admin'), ah(async (req, res) => {
     const match = getMatch(db, req.params.id);
     if (!match) return res.status(404).json({ error: 'match not found' });
-    const simulator = req.app.locals.simulator;
-    if (!simulator) return res.status(503).json({ error: 'simulator not running' });
-    if (match.id !== 'demo') return res.status(404).json({ error: 'simulator only supports demo match' });
+    const simulators = req.app.locals.simulators;
+    const simulator = simulators?.get(match.id) || (match.id === 'demo' ? req.app.locals.simulator : null);
+    if (!simulator) return res.status(404).json({ error: 'no simulator for this match' });
     const ball = simulator.produceBall();
     return res.status(201).json({ ball });
   }));

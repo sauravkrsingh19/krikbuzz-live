@@ -11,7 +11,8 @@ import {
   aggregateByBatsman,
   aggregateByBowler,
   recentChat,
-  allBallsForMatch
+  allBallsForMatch,
+  tailBalls
 } from './db.js';
 import {
   BUCKETS,
@@ -19,8 +20,7 @@ import {
   WKTS_PER_INNINGS,
   bucketForRuns,
   nextBucket,
-  nextOverPosition,
-  teamsForInnings
+  nextOverPosition
 } from './state.js';
 
 export function serializeBall(row) {
@@ -119,6 +119,14 @@ function rowsForInnings(db, matchId, cycle, innings) {
   `).all(matchId, cycle, innings);
 }
 
+function teamsForInningsRow(match, innings) {
+  const team1 = match?.team1 || 'India';
+  const team2 = match?.team2 || 'Australia';
+  return innings === 1
+    ? { batting: team1, bowling: team2 }
+    : { batting: team2, bowling: team1 };
+}
+
 export function getScoreboard(db, matchId) {
   const match = getMatch(db, matchId);
   const state = getSimState(db, matchId);
@@ -136,7 +144,7 @@ export function getScoreboard(db, matchId) {
     seen.add(`${row.cycle}:${row.innings}`);
     const balls = rowsForInnings(db, matchId, row.cycle, row.innings);
     const score = inningsScore(balls);
-    const teams = teamsForInnings(row.innings);
+    const teams = teamsForInningsRow(match, row.innings);
     const complete = score.balls >= OVERS_PER_INNINGS * 6 || score.wickets >= WKTS_PER_INNINGS;
     innings.push({
       cycle: row.cycle,
@@ -150,7 +158,7 @@ export function getScoreboard(db, matchId) {
 
   // Include the in-progress innings even if it has no balls yet.
   if (!seen.has(`${cycle}:${currentInnings}`)) {
-    const teams = teamsForInnings(currentInnings);
+    const teams = teamsForInningsRow(match, currentInnings);
     innings.push({
       cycle,
       innings: currentInnings,
@@ -168,7 +176,7 @@ export function getScoreboard(db, matchId) {
 
   const currentBalls = rowsForInnings(db, matchId, cycle, currentInnings);
   const currentScore = inningsScore(currentBalls);
-  const currentTeams = teamsForInnings(currentInnings);
+  const currentTeams = teamsForInningsRow(match, currentInnings);
 
   return {
     matchId,
@@ -284,6 +292,10 @@ export function getBallsSince(db, matchId, since = 0) {
   return serializeBalls(ballsSince(db, matchId, since));
 }
 
+export function getTailBalls(db, matchId, limit = 80) {
+  return serializeBalls(tailBalls(db, matchId, limit));
+}
+
 export function getRecentChat(db, matchId, limit = 50) {
   return recentChat(db, matchId, limit).map(serializeChat);
 }
@@ -293,6 +305,8 @@ export function listMatchPayload(db) {
     id: m.id,
     name: m.name,
     status: m.status,
+    team1: m.team1 || 'India',
+    team2: m.team2 || 'Australia',
     createdAt: m.created_at
   }));
 }

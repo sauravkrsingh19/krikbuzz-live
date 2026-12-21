@@ -16,6 +16,7 @@ const $ = (id) => document.getElementById(id);
 const els = {
   authArea: $('authArea'),
   connBadge: $('connBadge'),
+  matchSelect: $('matchSelect'),
   scoreBody: $('scoreBody'),
   inningsList: $('inningsList'),
   feed: $('feed'),
@@ -191,7 +192,7 @@ function addFeedItem(ball) {
 
 async function loadRecentBalls() {
   try {
-    const data = await api(`/api/matches/${state.matchId}/balls?since=0`);
+    const data = await api(`/api/matches/${state.matchId}/balls?tail=80`);
     state.lastSeq = Math.max(state.lastSeq, data.latestSeq || 0);
     localStorage.setItem(`kb_lastSeq_${state.matchId}`, String(state.lastSeq));
     const recent = (data.balls || []).slice(-80).reverse();
@@ -314,7 +315,6 @@ function connectWS() {
   ws.onopen = () => {
     state.wsRetry = 0;
     setBadge('live', 'live');
-    loadRecentBalls();
   };
   ws.onmessage = (event) => {
     let msg;
@@ -347,15 +347,43 @@ function connectWS() {
   };
 }
 
+async function selectMatch(matchId) {
+  if (!matchId || matchId === state.matchId) return;
+  if (state.ws) {
+    try { state.ws.close(); } catch {}
+    state.ws = null;
+  }
+  state.matchId = matchId;
+  state.lastSeq = Number(localStorage.getItem(`kb_lastSeq_${state.matchId}`) || 0);
+  els.feed.innerHTML = '';
+  els.feedEmpty.style.display = '';
+  els.feedEmpty.textContent = 'Loading deliveries…';
+  setBadge('connecting', '');
+  try {
+    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls()]);
+  } finally {
+    connectWS();
+  }
+}
+
 async function loadMatches() {
   try {
     const data = await api('/api/matches');
     const matches = data.matches || [];
-    const demo = matches.find((m) => m.id === 'demo') || matches[0];
-    if (!demo) throw new Error('no matches available');
-    state.matchId = demo.id;
+    if (!matches.length) throw new Error('no matches available');
+    els.matchSelect.innerHTML = '';
+    for (const match of matches) {
+      const opt = document.createElement('option');
+      opt.value = match.id;
+      opt.textContent = match.name;
+      els.matchSelect.appendChild(opt);
+    }
+    const preferred = matches.find((m) => m.id === 'demo') || matches[0];
+    els.matchSelect.value = preferred.id;
+    els.matchSelect.onchange = () => selectMatch(els.matchSelect.value);
+    state.matchId = preferred.id;
     state.lastSeq = Number(localStorage.getItem(`kb_lastSeq_${state.matchId}`) || 0);
-    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat()]);
+    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls()]);
     connectWS();
   } catch (err) {
     els.scoreBody.innerHTML = `<p class="muted">Could not load matches: ${escapeHtml(err.message)}</p>`;

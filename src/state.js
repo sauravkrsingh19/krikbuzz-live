@@ -1,18 +1,66 @@
 export const TEAMS = {
-  home: {
+  india: {
     id: 'india',
     name: 'India',
     players: [
       'R Sharma', 'V Kohli', 'S Gill', 'KL Rahul', 'I Kishan',
-      'R Jadeja', 'Hardik Pandya', 'R Ashwin', 'J Bumrah', 'M Siraj', 'A Markram'
+      'R Jadeja', 'Hardik Pandya', 'R Ashwin', 'J Bumrah', 'M Siraj', 'Axar Patel'
     ]
   },
-  away: {
+  australia: {
     id: 'australia',
     name: 'Australia',
     players: [
       'T Head', 'T Marsh', 'M Marsh', 'S Smith', 'M Starc',
       'P Cummins', 'A Carey', 'G Maxwell', 'M Scowcroft', 'N Ellis', 'L Amahle'
+    ]
+  },
+  england: {
+    id: 'england',
+    name: 'England',
+    players: [
+      'J Buttler', 'B Stokes', 'J Root', 'H Brook', 'O Pope',
+      'B Carse', 'S Woakes', 'M Wood', 'T Atkinson', 'G Atkinson', 'J Overton'
+    ]
+  },
+  southafrica: {
+    id: 'southafrica',
+    name: 'South Africa',
+    players: [
+      'T Bavuma', 'Q de Kock', 'H Klaasen', 'D Miller', 'D du Plessis',
+      'K Rabada', 'A Nortje', 'T Shamsi', 'G Coetzee', 'W Norton', 'L Ngidi'
+    ]
+  },
+  pakistan: {
+    id: 'pakistan',
+    name: 'Pakistan',
+    players: [
+      'B Azam', 'F Zaman', 'S Iftikhar', 'I Ahmed', 'M Rizwan',
+      'S Afridi', 'H Rauf', 'N Shah', 'A Ali', 'M Nawaz', 'F Arafat'
+    ]
+  },
+  newzealand: {
+    id: 'newzealand',
+    name: 'New Zealand',
+    players: [
+      'D Mitchell', 'F Allen', 'G Phillips', 'D Conway', 'M Chapman',
+      'T Southee', 'M Henry', 'J Duffy', 'B Phillips', 'M Santner', 'N Kelly'
+    ]
+  },
+  westindies: {
+    id: 'westindies',
+    name: 'West Indies',
+    players: [
+      'B King', 'N Pooran', 'R Powell', 'S Hope', 'J Charles',
+      'A Joseph', 'A King', 'K Mayers', 'R Chase', 'J Holder', 'A Russell'
+    ]
+  },
+  srilanka: {
+    id: 'srilanka',
+    name: 'Sri Lanka',
+    players: [
+      'P Salt', 'P Nissanka', 'K Mendis', 'D Shanaka', 'N Dickwella',
+      'M Theekshana', 'W Hasaranga', 'D Wellalage', 'B Rajapaksa', 'M Chameera', 'S Kumara'
     ]
   }
 };
@@ -27,16 +75,18 @@ export function teamPlayers(name) {
   return teamByName.get(name)?.players ?? [];
 }
 
-export function teamsForInnings(innings) {
+export function teamsForMatch(team1, team2, innings) {
   return innings === 1
-    ? { batting: TEAMS.home.name, bowling: TEAMS.away.name }
-    : { batting: TEAMS.away.name, bowling: TEAMS.home.name };
+    ? { batting: team1, bowling: team2 }
+    : { batting: team2, bowling: team1 };
 }
 
-export function initialState(matchId = 'demo') {
-  const { batting, bowling } = teamsForInnings(1);
+export function initialState(matchId = 'demo', team1 = 'India', team2 = 'Australia') {
+  const { batting, bowling } = teamsForMatch(team1, team2, 1);
   return {
     match_id: matchId,
+    team1,
+    team2,
     cycle: 1,
     innings: 1,
     over: 1,
@@ -72,7 +122,7 @@ function resetCrease(state) {
   state.out_mask = 0;
   state.ball_in_over = 0;
   state.bowler_idx = 0;
-  const teams = teamsForInnings(state.innings);
+  const teams = teamsForMatch(state.team1, state.team2, state.innings);
   state.batting_team = teams.batting;
   state.bowling_team = teams.bowling;
 }

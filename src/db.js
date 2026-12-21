@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS matches (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'live',
+  team1 TEXT,
+  team2 TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -85,6 +87,21 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_match ON chat_messages(match_id, id);
 `;
 
+const DEFAULT_MATCHES = [
+  { id: 'demo', name: 'India vs Australia (Demo)', team1: 'India', team2: 'Australia' },
+  { id: 'ind-sa', name: 'India vs South Africa', team1: 'India', team2: 'South Africa' },
+  { id: 'eng-aus', name: 'England vs Australia', team1: 'England', team2: 'Australia' },
+  { id: 'pak-nz', name: 'Pakistan vs New Zealand', team1: 'Pakistan', team2: 'New Zealand' },
+  { id: 'wi-sl', name: 'West Indies vs Sri Lanka', team1: 'West Indies', team2: 'Sri Lanka' }
+];
+
+function ensureColumn(db, table, column) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  }
+}
+
 export function initDb(dbPath = './data/krikbuzz.db') {
   const abs = path.resolve(dbPath);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -92,9 +109,15 @@ export function initDb(dbPath = './data/krikbuzz.db') {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
-  db.prepare(
-    "INSERT OR IGNORE INTO matches (id, name, status) VALUES ('demo', 'India vs Australia (Demo)', 'live')"
-  ).run();
+  ensureColumn(db, 'matches', 'team1');
+  ensureColumn(db, 'matches', 'team2');
+  const insertMatch = db.prepare(
+    'INSERT OR IGNORE INTO matches (id, name, status, team1, team2) VALUES (?, ?, ?, ?, ?)'
+  );
+  for (const match of DEFAULT_MATCHES) {
+    insertMatch.run(match.id, match.name, 'live', match.team1, match.team2);
+  }
+  db.prepare("UPDATE matches SET team1 = 'India', team2 = 'Australia' WHERE id = 'demo' AND (team1 IS NULL OR team2 IS NULL)").run();
   return db;
 }
 
@@ -136,6 +159,13 @@ export function ballsSince(db, matchId, since = 0) {
   return db.prepare(
     'SELECT * FROM balls WHERE match_id = ? AND seq > ? ORDER BY seq ASC'
   ).all(matchId, Number(since) || 0);
+}
+
+export function tailBalls(db, matchId, limit = 80) {
+  const rows = db.prepare(
+    'SELECT * FROM balls WHERE match_id = ? ORDER BY seq DESC LIMIT ?'
+  ).all(matchId, Math.min(Math.max(Number(limit) || 80, 1), 200));
+  return rows.reverse();
 }
 
 export function latestBallSeq(db, matchId) {
