@@ -130,7 +130,7 @@ function scoreLabel(score) {
 }
 
 export function fallbackBallCommentary(ball, score) {
-  const overBall = `${ball.over}.${ball.ball}`;
+  const overBall = `over ${ball.over} ball ${ball.ball}`;
   const label = scoreLabel(score);
   const parts = [`${overBall} ${ball.battingTeam}: ${ball.batsman}`];
   if (ball.wicket) {

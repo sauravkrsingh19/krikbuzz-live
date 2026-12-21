@@ -212,7 +212,7 @@ function feedItem(ball) {
   li.dataset.seq = ball.seq;
   const label = ball.wicket ? 'W' : ball.runs === 0 ? '•' : String(ball.runs);
   li.innerHTML = `
-    <div class="feed-top"><span>${ball.over}.${ball.ball}</span><span>${escapeHtml(ball.batsman)} vs ${escapeHtml(ball.bowler)}</span></div>
+    <div class="feed-top"><span>Over ${ball.over} · Ball ${ball.ball}</span><span>${escapeHtml(ball.batsman)} vs ${escapeHtml(ball.bowler)}</span></div>
     <div class="feed-main"><span class="feed-runs">${label}</span><div class="feed-text">${escapeHtml(ball.aiCommentary || ball.commentary || `${ball.runs} run(s)${ball.wicket ? ', wicket' : ''}`)}</div></div>
     <div class="ai"></div>`;
   return li;
