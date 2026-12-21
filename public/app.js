@@ -146,12 +146,19 @@ function renderScore(scoreboard) {
   }
   els.scoreBody.querySelector('.score-team').textContent = c.battingTeam;
   els.scoreBody.querySelector('.innings-tag').textContent = `Inn ${c.innings} · Cycle ${c.cycle}`;
-  els.scoreBody.querySelector('.score-runs').textContent = `${c.runs}/${c.wickets}`;
+  const runsEl = els.scoreBody.querySelector('.score-runs');
+  const nextScore = `${c.runs}/${c.wickets}`;
+  if (runsEl.textContent && runsEl.textContent !== nextScore) {
+    runsEl.classList.remove('bump');
+    void runsEl.offsetWidth;
+    runsEl.classList.add('bump');
+  }
+  runsEl.textContent = nextScore;
   els.scoreBody.querySelector('.overs').textContent = `${c.oversText} ov`;
   els.scoreBody.querySelector('.score-rr').textContent = c.runRate;
   els.scoreBody.querySelector('.score-bowl').textContent = c.bowlingTeam;
   const inningsHtml = (scoreboard.innings || []).map((inn) => `
-    <div class="inning-pill">
+    <div class="inning-pill${inn.complete ? ' complete' : ''}">
       <strong>${escapeHtml(inn.battingTeam)} ${inn.runs}/${inn.wickets}</strong>
       ${inn.oversText} ov · RR ${inn.runRate}${inn.complete ? ' · done' : ''}
     </div>`).join('');
@@ -198,9 +205,10 @@ function feedItem(ball) {
   const kind = ball.wicket ? 'wicket' : ball.runs === 6 ? 'six' : ball.runs === 4 ? 'four' : ball.runs === 0 ? 'dot' : '';
   li.className = `feed-item${kind ? ` ${kind}` : ''}`;
   li.dataset.seq = ball.seq;
+  const label = ball.wicket ? 'W' : ball.runs === 0 ? '•' : String(ball.runs);
   li.innerHTML = `
     <div class="feed-top"><span>${ball.over}.${ball.ball}</span><span>${escapeHtml(ball.batsman)} vs ${escapeHtml(ball.bowler)}</span></div>
-    <div class="feed-text">${escapeHtml(ball.aiCommentary || ball.commentary || `${ball.runs} run(s)${ball.wicket ? ', wicket' : ''}`)}</div>
+    <div class="feed-main"><span class="feed-runs">${label}</span><div class="feed-text">${escapeHtml(ball.aiCommentary || ball.commentary || `${ball.runs} run(s)${ball.wicket ? ', wicket' : ''}`)}</div></div>
     <div class="ai"></div>`;
   return li;
 }
@@ -306,14 +314,16 @@ function renderChat(messages) {
 
 function chatNode(msg) {
   const div = document.createElement('div');
-  div.className = 'chat-msg';
+  div.className = `chat-msg${msg.userId === state.user?.id ? ' mine' : ''}`;
   div.innerHTML = `<div class="chat-head"><strong>${escapeHtml(msg.name)}</strong><time>${escapeHtml(timeLabel(msg.createdAt))}</time></div><span class="chat-text">${escapeHtml(msg.text)}</span>`;
   return div;
 }
 
 function appendChat(msg) {
   els.chatEmpty.style.display = 'none';
-  els.chatLog.appendChild(chatNode(msg));
+  const node = chatNode(msg);
+  node.classList.add('fresh');
+  els.chatLog.appendChild(node);
   while (els.chatLog.children.length > 80) els.chatLog.firstElementChild.remove();
   els.chatLog.scrollTop = els.chatLog.scrollHeight;
 }
