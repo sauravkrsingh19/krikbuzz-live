@@ -13,10 +13,15 @@ const els = {
   email: $('email'),
   password: $('password'),
   loginMsg: $('loginMsg'),
-  totals: $('totals'),
-  matchesTable: $('matchesTable'),
+  refreshBtn: $('refreshBtn'),
+  lastUpdated: $('lastUpdated'),
+  statsGrid: $('statsGrid'),
+  matchCount: $('matchCount'),
+  matchesGrid: $('matchesGrid'),
+  matchesEmpty: $('matchesEmpty'),
+  userCount: $('userCount'),
   usersTable: $('usersTable'),
-  refreshBtn: $('refreshBtn')
+  usersEmpty: $('usersEmpty')
 };
 
 async function api(path, { method = 'GET', body, token = state.token } = {}) {
@@ -41,6 +46,15 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
+}
+
+function initials(name = '') {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'KB';
+}
+
+function fmtDate(value) {
+  if (!value) return '—';
+  try { return new Date(value).toLocaleDateString(); } catch { return String(value); }
 }
 
 function renderAuthArea() {
@@ -76,6 +90,76 @@ function showDenied() {
   els.adminPanel.hidden = true;
 }
 
+function statCard(label, value, accent = '') {
+  return `<div class="stat-card ${accent}"><span class="stat-num">${value}</span><span class="stat-label">${label}</span></div>`;
+}
+
+function renderStats(totals) {
+  els.statsGrid.innerHTML = [
+    statCard('Matches', totals.matches, 'blue'),
+    statCard('Balls', totals.balls, 'green'),
+    statCard('Predictions', totals.predictions, 'gold'),
+    statCard('Chat msgs', totals.chat, 'pink'),
+    statCard('Users', totals.users, 'purple')
+  ].join('');
+}
+
+function renderMatches(matches) {
+  els.matchCount.textContent = `${matches.length} active`;
+  els.matchesEmpty.hidden = matches.length > 0;
+  els.matchesGrid.innerHTML = '';
+  for (const m of matches) {
+    const card = document.createElement('article');
+    card.className = 'match-card';
+    card.innerHTML = `
+      <div class="match-card-head">
+        <div>
+          <div class="match-name">${escapeHtml(m.name)}</div>
+          <div class="match-id muted">${escapeHtml(m.id)}</div>
+        </div>
+        <span class="match-status ${m.status === 'live' ? 'live' : ''}">${escapeHtml(m.status || 'live')}</span>
+      </div>
+      <div class="match-teams">${escapeHtml(m.team1 || 'Team 1')} <span>vs</span> ${escapeHtml(m.team2 || 'Team 2')}</div>
+      <div class="match-meta">
+        <span><strong>${m.balls ?? 0}</strong> balls</span>
+        <span><strong>${m.predictions ?? 0}</strong> predictions</span>
+        <span><strong>${m.chat_messages ?? 0}</strong> chat</span>
+        <span><strong>${m.latest_seq ?? 0}</strong> seq</span>
+      </div>
+      <button class="simulate-btn" type="button" data-id="${escapeHtml(m.id)}">Simulate ball</button>`;
+    els.matchesGrid.appendChild(card);
+  }
+  els.matchesGrid.querySelectorAll('.simulate-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Bowling…';
+      try {
+        await api(`/api/matches/${btn.dataset.id}/simulate`, { method: 'POST', body: {} });
+        loadOverview().catch(() => {});
+      } catch (err) {
+        btn.textContent = err.message;
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+function renderUsers(usersList) {
+  els.userCount.textContent = `${usersList.length} total`;
+  els.usersEmpty.hidden = usersList.length > 0;
+  const tbody = els.usersTable.querySelector('tbody');
+  tbody.innerHTML = '';
+  for (const u of usersList) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><div class="user-cell"><span class="user-avatar">${escapeHtml(initials(u.name))}</span><strong>${escapeHtml(u.name)}</strong></div></td>
+      <td>${escapeHtml(u.email)}</td>
+      <td><span class="role-badge ${u.role === 'admin' ? 'admin' : 'fan'}">${escapeHtml(u.role)}</span></td>
+      <td>${escapeHtml(fmtDate(u.created_at))}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
 async function loadOverview() {
   const [overview, users] = await Promise.all([
     api('/api/admin/overview'),
@@ -90,53 +174,10 @@ async function loadOverview() {
     chat: matches.reduce((s, m) => s + (m.chat_messages || 0), 0),
     users: usersList.length
   };
-  els.totals.innerHTML = `
-    <div class="inning-pill"><strong>${totals.matches}</strong>matches</div>
-    <div class="inning-pill"><strong>${totals.balls}</strong>balls</div>
-    <div class="inning-pill"><strong>${totals.predictions}</strong>predictions</div>
-    <div class="inning-pill"><strong>${totals.chat}</strong>chat msgs</div>
-    <div class="inning-pill"><strong>${totals.users}</strong>users</div>`;
-
-  const tbody = els.matchesTable.querySelector('tbody');
-  tbody.innerHTML = '';
-  for (const m of matches) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(m.name)}</strong><br><span class="muted">${escapeHtml(m.id)}</span></td>
-      <td>${escapeHtml(m.team1 || '')} vs ${escapeHtml(m.team2 || '')}</td>
-      <td>${m.balls ?? 0}</td>
-      <td>${m.predictions ?? 0}</td>
-      <td>${m.chat_messages ?? 0}</td>
-      <td>${m.latest_seq ?? 0}</td>
-      <td><button class="simulate-btn" type="button" data-id="${escapeHtml(m.id)}">Simulate ball</button></td>`;
-    tbody.appendChild(tr);
-  }
-  tbody.querySelectorAll('.simulate-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      btn.textContent = 'Bowling…';
-      try {
-        await api(`/api/matches/${btn.dataset.id}/simulate`, { method: 'POST', body: {} });
-        btn.textContent = 'Done';
-        loadOverview().catch(() => {});
-      } catch (err) {
-        btn.textContent = err.message;
-        btn.disabled = false;
-      }
-    });
-  });
-
-  const utbody = els.usersTable.querySelector('tbody');
-  utbody.innerHTML = '';
-  for (const u of usersList) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td>${escapeHtml(u.name)}</td>
-      <td>${escapeHtml(u.email)}</td>
-      <td>${escapeHtml(u.role)}</td>
-      <td>${escapeHtml(u.created_at || '')}</td>`;
-    utbody.appendChild(tr);
-  }
+  renderStats(totals);
+  renderMatches(matches);
+  renderUsers(usersList);
+  els.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
 }
 
 els.loginForm.addEventListener('submit', async (event) => {
@@ -155,7 +196,7 @@ els.loginForm.addEventListener('submit', async (event) => {
     renderAuthArea();
     if (state.user.role === 'admin') {
       showPanel();
-      loadOverview().catch((err) => { els.totals.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`; });
+      loadOverview().catch((err) => { els.statsGrid.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`; });
     } else {
       showDenied();
     }
@@ -170,6 +211,7 @@ renderAuthArea();
 if (state.user?.role === 'admin') {
   showPanel();
   loadOverview().catch(() => showLogin());
+  setInterval(() => { if (!els.adminPanel.hidden) loadOverview().catch(() => {}); }, 8000);
 } else if (state.user) {
   showDenied();
 } else {

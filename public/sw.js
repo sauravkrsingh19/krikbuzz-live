@@ -1,4 +1,4 @@
-const CACHE = 'krikbuzz-live-v5';
+const CACHE = 'krikbuzz-live-v6';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

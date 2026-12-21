@@ -14,44 +14,59 @@
   </header>
 
   <main class="layout admin">
-    <section id="loginCard" class="card" hidden>
-      <h1>Admin sign in</h1>
-      <form id="loginForm" class="composer" style="flex-direction:column; align-items:stretch;">
+    <section id="loginCard" class="card admin-login" hidden>
+      <div class="admin-login-badge">Admin</div>
+      <h1>Control room</h1>
+      <p class="muted">Sign in with an admin account to manage matches, users and simulations.</p>
+      <form id="loginForm">
         <label for="email">Email</label>
-        <input id="email" type="email" required autocomplete="email" />
+        <input id="email" type="email" required autocomplete="email" placeholder="admin@example.com" />
         <label for="password">Password</label>
-        <input id="password" type="password" required autocomplete="current-password" />
+        <input id="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
         <p id="loginMsg" class="muted" role="alert"></p>
-        <button type="submit">Sign in</button>
+        <button type="submit">Enter admin</button>
       </form>
     </section>
 
-    <section id="deniedCard" class="card" hidden>
+    <section id="deniedCard" class="card admin-login" hidden>
+      <div class="admin-login-badge">Denied</div>
       <h1>Admins only</h1>
       <p class="muted">This account does not have the admin role.</p>
       <p><a href="/">← Back to live match centre</a></p>
     </section>
 
     <section id="adminPanel" hidden>
-      <div class="card">
-        <div class="card-head"><h1>Overview</h1><button id="refreshBtn" class="ghost" type="button">Refresh</button></div>
-        <div id="totals" class="innings"></div>
+      <div class="card admin-hero">
+        <div>
+          <p class="admin-kicker">Krikbuzz control room</p>
+          <h1>Match operations</h1>
+          <p class="muted">Live totals, match controls and user access at a glance.</p>
+        </div>
+        <div class="admin-hero-actions">
+          <span id="lastUpdated" class="muted"></span>
+          <button id="refreshBtn" class="ghost" type="button">Refresh</button>
+          <a class="ghost admin-link" href="/">Open live site</a>
+        </div>
       </div>
 
       <div class="card">
-        <h2>Matches</h2>
-        <div class="table-wrap"><table id="matchesTable">
-          <thead><tr><th>Match</th><th>Teams</th><th>Balls</th><th>Predictions</th><th>Chat</th><th>Latest seq</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
+        <div class="card-head"><h2>Overview</h2></div>
+        <div id="statsGrid" class="admin-stats"></div>
       </div>
 
       <div class="card">
-        <h2>Users</h2>
+        <div class="card-head"><h2>Matches</h2><span class="muted admin-count" id="matchCount"></span></div>
+        <div id="matchesGrid" class="admin-matches"></div>
+        <p id="matchesEmpty" class="muted empty" hidden>No matches found.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Users</h2><span class="muted admin-count" id="userCount"></span></div>
         <div class="table-wrap"><table id="usersTable">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+          <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
           <tbody></tbody>
         </table></div>
+        <p id="usersEmpty" class="muted empty" hidden>No users yet.</p>
       </div>
     </section>
   </main>
