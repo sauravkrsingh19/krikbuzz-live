@@ -121,24 +121,36 @@ function timeLabel(iso) {
 
 function renderScore(scoreboard) {
   if (!scoreboard?.current) {
+    delete els.scoreBody.dataset.rendered;
     els.scoreBody.innerHTML = '<p class="muted">Waiting for the first ball…</p>';
     els.inningsList.innerHTML = '';
     return;
   }
   const c = scoreboard.current;
   localStorage.setItem(`kb_score_${state.matchId}`, JSON.stringify(scoreboard));
-  els.scoreBody.innerHTML = `
-    <div class="score-line">
-      <span class="score-team">${escapeHtml(c.battingTeam)}</span>
-      <span class="score-runs">${c.runs}/${c.wickets}</span>
-      <span class="score-meta overs">${c.oversText} ov · RR ${c.runRate}</span>
-    </div>
-    <div class="score-meta">Bowling: ${escapeHtml(c.bowlingTeam)} · Innings ${c.innings} · Cycle ${c.cycle}</div>`;
-  els.inningsList.innerHTML = (scoreboard.innings || []).map((inn) => `
+  if (!els.scoreBody.dataset.rendered) {
+    els.scoreBody.innerHTML = `
+      <div class="score-line">
+        <span class="score-team"></span>
+        <span class="score-runs"></span>
+        <span class="score-meta overs"></span>
+      </div>
+      <div class="score-meta score-sub"></div>`;
+    els.scoreBody.dataset.rendered = '1';
+  }
+  els.scoreBody.querySelector('.score-team').textContent = c.battingTeam;
+  els.scoreBody.querySelector('.score-runs').textContent = `${c.runs}/${c.wickets}`;
+  els.scoreBody.querySelector('.overs').textContent = `${c.oversText} ov · RR ${c.runRate}`;
+  els.scoreBody.querySelector('.score-sub').textContent = `Bowling: ${c.bowlingTeam} · Innings ${c.innings} · Cycle ${c.cycle}`;
+  const inningsHtml = (scoreboard.innings || []).map((inn) => `
     <div class="inning-pill">
       <strong>${escapeHtml(inn.battingTeam)} ${inn.runs}/${inn.wickets}</strong>
       ${inn.oversText} ov · RR ${inn.runRate}${inn.complete ? ' · done' : ''}
     </div>`).join('');
+  if (els.inningsList.dataset.html !== inningsHtml) {
+    els.inningsList.dataset.html = inningsHtml;
+    els.inningsList.innerHTML = inningsHtml;
+  }
 }
 
 function renderOfflineScore() {
@@ -520,10 +532,18 @@ function setupVoiceAsk() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return;
   els.askMic.hidden = false;
+  let active = null;
   els.askMic.addEventListener('click', () => {
+    if (active) {
+      try { active.stop(); } catch {}
+      active = null;
+      els.askMic.textContent = 'Mic';
+      return;
+    }
     const rec = new SR();
     rec.lang = 'en-US';
     rec.interimResults = false;
+    active = rec;
     els.askMic.textContent = 'Listening…';
     rec.onresult = (event) => {
       const text = event.results?.[0]?.[0]?.transcript || '';
@@ -533,7 +553,10 @@ function setupVoiceAsk() {
       }
     };
     rec.onerror = () => { els.askMic.textContent = 'Mic error'; };
-    rec.onend = () => { els.askMic.textContent = 'Mic'; };
+    rec.onend = () => {
+      active = null;
+      els.askMic.textContent = 'Mic';
+    };
     rec.start();
   });
 }
