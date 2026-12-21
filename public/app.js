@@ -89,7 +89,10 @@ function openAuth(mode = 'login') {
   els.modal.hidden = false;
   els.modalTitle.textContent = mode === 'login' ? 'Sign in' : 'Create account';
   els.authToggle.textContent = mode === 'login' ? 'Need an account? Sign up' : 'Have an account? Sign in';
-  els.authName.style.display = mode === 'signup' ? '' : 'none';
+  const showName = mode === 'signup';
+  els.authName.style.display = showName ? '' : 'none';
+  const nameLabel = els.authName.previousElementSibling;
+  if (nameLabel && nameLabel.tagName === 'LABEL') nameLabel.style.display = showName ? '' : 'none';
   els.authMsg.textContent = '';
   els.authEmail.focus();
 }

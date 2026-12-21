@@ -138,6 +138,7 @@ input:focus, button:focus-visible { outline: 2px solid var(--accent-2); outline-
   padding: 16px;
   z-index: 20;
 }
+.modal[hidden] { display: none; }
 .modal-card { width: min(420px, 100%); background: var(--card-2); border: 1px solid var(--border); border-radius: 18px; padding: 18px; }
 .modal-card form { display: grid; gap: 8px; }
 .modal-card label { font-size: .85rem; color: var(--muted); }
