@@ -157,7 +157,7 @@ export async function generateBallCommentary(ball, score) {
   const fallback = fallbackBallCommentary(ball, score);
   const text = await callLLM({
     system: 'You are a crisp cricket commentator. Write exactly one short line using ONLY the delivery data provided. Never invent scores, players, statistics or events.',
-    user: `Delivery: over ${ball.over}, ball ${ball.ball}, innings ${ball.innings}, ${ball.battingTeam} batting vs ${ball.bowlingTeam}. Batsman ${ball.batsman}, bowler ${ball.bowler}, runs ${ball.runs}, wicket ${ball.wicket ? 'yes' : 'no'}. Current score context: ${scoreLabel(score) || 'not available'}.`,
+    user: `Delivery: over ${ball.over}, ball ${ball.ball}, innings ${ball.innings}, ${ball.battingTeam} batting vs ${ball.bowlingTeam}. Batsman ${ball.batsman}, bowler ${ball.bowler}, runs ${ball.runs}, wicket ${ball.wicket ? 'yes' : 'no'}.`,
     maxTokens: 60,
     temperature: 0.8
   });

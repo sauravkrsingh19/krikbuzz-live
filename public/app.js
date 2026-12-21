@@ -9,6 +9,7 @@ const state = {
   wsRetry: 0,
   scoreTimer: null,
   authMode: 'login',
+  lastFocus: null,
   leaderboard: []
 };
 
@@ -89,6 +90,7 @@ function renderAuth() {
 
 function openAuth(mode = 'login') {
   state.authMode = mode;
+  state.lastFocus = document.activeElement;
   els.modal.hidden = false;
   els.modalTitle.textContent = mode === 'login' ? 'Sign in' : 'Create account';
   els.authToggle.textContent = mode === 'login' ? 'Need an account? Sign up' : 'Have an account? Sign in';
@@ -103,6 +105,9 @@ function openAuth(mode = 'login') {
 function closeAuth() {
   els.modal.hidden = true;
   els.authForm.reset();
+  const back = state.lastFocus;
+  state.lastFocus = null;
+  if (back && document.contains(back) && typeof back.focus === 'function') back.focus();
 }
 
 function escapeHtml(value) {
@@ -460,6 +465,10 @@ els.authToggle.addEventListener('click', () => {
 
 els.modal.addEventListener('click', (event) => {
   if (event.target === els.modal) closeAuth();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !els.modal.hidden) closeAuth();
 });
 
 els.feedToggle.addEventListener('click', () => {

@@ -33,7 +33,7 @@ function api(port, path, { method = 'GET', token, body } = {}) {
       ...(token ? { authorization: `Bearer ${token}` } : {})
     },
     body: body ? JSON.stringify(body) : undefined
-  }).then(async (res) => ({ status: res.status, body: await res.json().catch(() => ({})) }));
+  }).then(async (res) => ({ status: res.status, headers: res.headers, body: await res.json().catch(() => ({})) }));
 }
 
 function collectBalls(port, since, ms) {
@@ -69,6 +69,9 @@ test('krikbuzz live contract', async (t) => {
   let res = await api(port, '/api/health');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { status: 'ok' });
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.match(res.headers.get('content-security-policy') || '', /default-src 'self'/);
 
   res = await api(port, '/api/matches');
   assert.equal(res.status, 200);
@@ -128,6 +131,11 @@ test('krikbuzz live contract', async (t) => {
 
   // Freeze simulators so prediction locking is deterministic.
   for (const simulator of ctx.simulators.values()) simulator.stop();
+
+  res = await api(port, '/api/matches/demo/predictions', { method: 'POST', token: fanToken, body: { innings: 0, over: 1, bucket: '0-5' } });
+  assert.equal(res.status, 422);
+  res = await api(port, '/api/matches/demo/predictions', { method: 'POST', token: fanToken, body: { innings: 1, over: 0, bucket: '0-5' } });
+  assert.equal(res.status, 422);
 
   // Bowl to the start of a fresh over so the prediction target is stable.
   for (let i = 0; i < 12; i += 1) {

@@ -42,6 +42,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const chatHits = new Map();
+const authHits = new Map();
 
 function ah(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -55,6 +56,30 @@ function isUniqueError(err) {
   return String(err?.message || err).includes('UNIQUE');
 }
 
+function clientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  return String(fwd || req.socket?.remoteAddress || '').split(',')[0].trim() || 'unknown';
+}
+
+function authRateLimit(req, res, next) {
+  const now = Date.now();
+  const key = `${req.path}:${clientIp(req)}`;
+  const hits = (authHits.get(key) || []).filter((t) => now - t < 10000);
+  if (hits.length >= 30) {
+    authHits.set(key, hits);
+    return res.status(429).json({ error: 'too many auth attempts, try again shortly' });
+  }
+  hits.push(now);
+  authHits.set(key, hits);
+  if (authHits.size > 5000) {
+    for (const [k, v] of authHits) {
+      if (v.every((t) => now - t >= 10000)) authHits.delete(k);
+      if (authHits.size <= 5000) break;
+    }
+  }
+  next();
+}
+
 export function createApp({ db }) {
   const app = express();
   app.locals.db = db;
@@ -62,11 +87,19 @@ export function createApp({ db }) {
   app.locals.simulator = null;
 
   app.use(express.json({ limit: '100kb' }));
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    next();
+  });
   app.use(express.static(PUBLIC_DIR));
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
-  app.post('/api/auth/signup', ah(async (req, res) => {
+  app.post('/api/auth/signup', authRateLimit, ah(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const name = String(req.body?.name || '').trim() || email.split('@')[0];
@@ -83,7 +116,7 @@ export function createApp({ db }) {
     return res.status(201).json({ token: issueToken(user), user: publicUser(user) });
   }));
 
-  app.post('/api/auth/login', ah(async (req, res) => {
+  app.post('/api/auth/login', authRateLimit, ah(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const user = userByEmail(db, email);
@@ -149,7 +182,7 @@ export function createApp({ db }) {
     const innings = Number(req.body?.innings);
     const over = Number(req.body?.over);
     const bucket = String(req.body?.bucket || '');
-    if (!Number.isInteger(innings) || !Number.isInteger(over) || over < 1) {
+    if (!Number.isInteger(innings) || innings < 1 || !Number.isInteger(over) || over < 1) {
       return badRequest(res, 'innings and over are required');
     }
     if (!BUCKETS.includes(bucket)) return badRequest(res, 'bucket must be one of 0-5, 6-10, 11+');
@@ -194,6 +227,12 @@ export function createApp({ db }) {
     }
     hits.push(now);
     chatHits.set(key, hits);
+    if (chatHits.size > 5000) {
+      for (const [k, v] of chatHits) {
+        if (v.every((t) => now - t >= 10000)) chatHits.delete(k);
+        if (chatHits.size <= 5000) break;
+      }
+    }
 
     const moderation = await moderateChat(text);
     if (!moderation.ok) return badRequest(res, moderation.reason || 'message blocked');
