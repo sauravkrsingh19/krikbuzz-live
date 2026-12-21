@@ -1,6 +1,6 @@
 import { WebSocketServer } from 'ws';
 import Redis from 'ioredis';
-import { ballsSince } from './db.js';
+import { ballsSince, latestBallSeq } from './db.js';
 import { serializeBall } from './match.js';
 
 const CHANNEL = 'krikbuzz:events';
@@ -100,7 +100,10 @@ export function attachRealtime(server, db, { redisUrl = process.env.REDIS_URL ||
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url, 'http://localhost');
     const matchId = url.searchParams.get('matchId') || 'demo';
-    const since = Number.parseInt(url.searchParams.get('since') || '0', 10) || 0;
+    const requestedSince = Number.parseInt(url.searchParams.get('since') || '0', 10) || 0;
+    const latest = latestBallSeq(db, matchId);
+    const resync = requestedSince > latest;
+    const since = resync ? latest : requestedSince;
     const client = { ws, matchId, lastSentSeq: since, lastChatId: 0 };
 
     const backlog = ballsSince(db, matchId, since);
@@ -111,6 +114,7 @@ export function attachRealtime(server, db, { redisUrl = process.env.REDIS_URL ||
     }
 
     roomFor(matchId).add(client);
+    if (resync) send(ws, { type: 'resync', matchId, latestSeq: latest });
     send(ws, { type: 'connected', matchId, lastSeq: client.lastSentSeq });
 
     ws.on('close', () => roomFor(matchId).delete(client));

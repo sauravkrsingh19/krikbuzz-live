@@ -367,6 +367,13 @@ function connectWS() {
       }
       addFeedItem(msg);
       scheduleScoreRefresh();
+    } else if (msg.type === 'resync') {
+      state.lastSeq = msg.latestSeq || 0;
+      localStorage.setItem(`kb_lastSeq_${state.matchId}`, String(state.lastSeq));
+      refreshMatch();
+      loadLeaderboard();
+      loadChat();
+      loadRecentBalls();
     } else if (msg.type === 'chat') {
       appendChat(msg.message);
     } else if (msg.type === 'leaderboard') {
