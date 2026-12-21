@@ -2,6 +2,8 @@
 
 A mobile-first live cricket match centre: sequenced ball feed, sub-second WebSocket fan-out with reconnect replay, predictions + leaderboard, moderated fan chat, and grounded "Ask the match" answers.
 
+**Live:** https://krikbuzz-live-qfu8.onrender.com · **Admin:** https://krikbuzz-live-qfu8.onrender.com/admin
+
 ## Stack
 
 - Node.js 22.5+ (uses built-in `node:sqlite`, `node:test`, `fetch`)
