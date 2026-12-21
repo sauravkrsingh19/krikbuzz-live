@@ -19,6 +19,7 @@
       <div class="card-head">
         <h1 id="scoreTitle">Live score</h1>
         <div class="head-actions">
+          <button id="pushBtn" class="ghost" type="button" hidden>Alerts</button>
           <select id="matchSelect" aria-label="Select match"></select>
           <span id="connBadge" class="badge">connecting</span>
         </div>
@@ -71,6 +72,7 @@
       <form id="askForm" class="composer">
         <label class="sr-only" for="askInput">Ask a question</label>
         <input id="askInput" name="question" placeholder="Who is the top scorer?" autocomplete="off" />
+        <button type="button" id="askMic" class="ghost" hidden>Mic</button>
         <button type="submit">Ask</button>
       </form>
       <div id="askAnswer" class="answer" aria-live="polite"></div>

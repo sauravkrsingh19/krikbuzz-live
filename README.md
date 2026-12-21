@@ -49,6 +49,14 @@ Fans predict the next unstarted over. The target is locked once the first ball o
 - "Ask the match" answers supported stat questions (score, overs, run rate, wickets, top scorer, best bowler, next over, recent balls) directly from SQL aggregates. Unknown questions get a refusal unless an LLM provider is configured; when configured, the model receives only the stored stats JSON and is instructed never to invent numbers.
 - Chat moderation combines local abuse rules with an optional LLM classifier. Blocked messages return HTTP 422; chat is rate-limited to 5 messages / 10 s / user / match.
 
+## Optional scale / bonus features
+
+- **Redis pub/sub WS fan-out (G1):** set `REDIS_URL` to fan ball/chat/leaderboard events across multiple app instances. Without it the hub runs single-process.
+- **AI innings summary (G2):** when an innings ends, a grounded 3-highlight summary is generated, stored and pushed over WS.
+- **Push notifications:** set `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`, click “Alerts” in the UI, and wicket alerts are sent via web push.
+- **Voice ask:** browsers with Web Speech API show a “Mic” button that fills and submits Ask the match.
+- **Bedrock:** set `AI_PROVIDER=bedrock` plus `BEDROCK_MODEL` and AWS credentials to use Amazon Bedrock for commentary/Q&A/moderation.
+
 ## Tests
 
 ```bash

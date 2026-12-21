@@ -12,10 +12,12 @@ import {
 import {
   createUser,
   cryptoRandomId,
+  deletePushSubscription,
   getMatch,
   insertChatMessage,
   insertPrediction,
   latestBallSeq,
+  upsertPushSubscription,
   userByEmail
 } from './db.js';
 import {
@@ -213,6 +215,27 @@ export function createApp({ db }) {
     const stats = getMatchStats(db, match.id);
     const answer = await answerQuestion(question, stats);
     return res.json({ answer });
+  }));
+
+  app.get('/api/push/config', (req, res) => {
+    res.json(req.app.locals.pushConfig || { enabled: false, publicKey: null });
+  });
+
+  app.post('/api/push/subscribe', ah(async (req, res) => {
+    const sub = req.body?.subscription;
+    if (!sub?.endpoint || !sub?.keys) return badRequest(res, 'subscription is required');
+    upsertPushSubscription(db, {
+      endpoint: sub.endpoint,
+      matchId: String(req.body?.matchId || 'demo'),
+      keys: sub.keys
+    });
+    return res.json({ ok: true });
+  }));
+
+  app.delete('/api/push/subscribe', ah(async (req, res) => {
+    const endpoint = req.body?.endpoint || req.query.endpoint;
+    if (endpoint) deletePushSubscription(db, endpoint);
+    return res.json({ ok: true });
   }));
 
   app.post('/api/matches/:id/simulate', authMiddleware(db), requireRole('admin'), ah(async (req, res) => {

@@ -22,6 +22,8 @@ import {
   serializeBall
 } from './match.js';
 import { fallbackBallCommentary, generateBallCommentary } from './ai.js';
+import { sendWicketAlert } from './push.js';
+import { generateInningsSummary } from './summary.js';
 
 const OUTCOMES = [
   { runs: 0, wicket: false, weight: 34 },
@@ -116,7 +118,12 @@ export function createSimulator({ db, realtime, matchId = 'demo', intervalMs = N
     advanceState(state, { runs: outcome.runs, wicket: outcome.wicket ? 1 : 0 });
     saveSimState(db, state);
 
+    if (state.cycle !== compCycle || state.innings !== compInnings) {
+      generateInningsSummary({ db, realtime, matchId, cycle: compCycle, innings: compInnings }).catch(() => {});
+    }
+
     realtime.broadcastBall(matchId, row);
+    if (ball.wicket) sendWicketAlert(db, matchId, ball).catch(() => {});
 
     generateBallCommentary(ball, postScore.current)
       .then((text) => {

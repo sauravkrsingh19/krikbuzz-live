@@ -85,6 +85,27 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_chat_match ON chat_messages(match_id, id);
+
+CREATE TABLE IF NOT EXISTS innings_summaries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id TEXT NOT NULL,
+  cycle INTEGER NOT NULL,
+  innings INTEGER NOT NULL,
+  score TEXT NOT NULL,
+  highlights TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (match_id, cycle, innings)
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  endpoint TEXT NOT NULL UNIQUE,
+  match_id TEXT NOT NULL DEFAULT 'demo',
+  keys TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_push_match ON push_subscriptions(match_id);
 `;
 
 const DEFAULT_MATCHES = [
@@ -245,6 +266,14 @@ export function ballsForOver(db, matchId, cycle, innings, over) {
   `).all(matchId, cycle, innings, over);
 }
 
+export function ballsForInnings(db, matchId, cycle, innings) {
+  return db.prepare(`
+    SELECT * FROM balls
+    WHERE match_id = ? AND cycle = ? AND innings = ?
+    ORDER BY seq ASC
+  `).all(matchId, cycle, innings);
+}
+
 export function sumOverRuns(db, matchId, cycle, innings, over) {
   const row = db.prepare(`
     SELECT COALESCE(SUM(runs), 0) AS runs, COUNT(*) AS balls, COALESCE(SUM(wicket), 0) AS wkts
@@ -343,6 +372,37 @@ export function latestInningsWithBalls(db, matchId) {
     ORDER BY cycle DESC, innings DESC
     LIMIT 1
   `).get(matchId) ?? null;
+}
+
+export function upsertPushSubscription(db, { endpoint, matchId = 'demo', keys }) {
+  db.prepare(`
+    INSERT INTO push_subscriptions (endpoint, match_id, keys)
+    VALUES (?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET match_id = excluded.match_id, keys = excluded.keys
+  `).run(endpoint, matchId, JSON.stringify(keys));
+}
+
+export function pushSubscriptionsForMatch(db, matchId) {
+  return db.prepare('SELECT * FROM push_subscriptions WHERE match_id = ?').all(matchId);
+}
+
+export function deletePushSubscription(db, endpoint) {
+  db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
+}
+
+export function upsertInningsSummary(db, summary) {
+  db.prepare(`
+    INSERT INTO innings_summaries (match_id, cycle, innings, score, highlights, summary)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(match_id, cycle, innings) DO UPDATE SET
+      score = excluded.score, highlights = excluded.highlights, summary = excluded.summary
+  `).run(summary.match_id, summary.cycle, summary.innings, summary.score, summary.highlights, summary.summary);
+}
+
+export function getInningsSummary(db, matchId, cycle, innings) {
+  return db.prepare(`
+    SELECT * FROM innings_summaries WHERE match_id = ? AND cycle = ? AND innings = ?
+  `).get(matchId, cycle, innings) ?? null;
 }
 
 export function cryptoRandomId() {

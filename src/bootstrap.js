@@ -4,6 +4,7 @@ import { hashPassword } from './auth.js';
 import { createApp } from './app.js';
 import { attachRealtime } from './realtime.js';
 import { createSimulator } from './simulator.js';
+import { initPush } from './push.js';
 
 export async function startServer({
   port = Number(process.env.PORT || 3000),
@@ -16,6 +17,7 @@ export async function startServer({
   adminName = process.env.ADMIN_NAME || 'Krikbuzz Admin'
 } = {}) {
   const db = initDb(dbPath);
+  const pushConfig = initPush();
   if (adminEmail && adminPassword) {
     upsertAdmin(db, { email: adminEmail, passwordHash: hashPassword(adminPassword), name: adminName });
   }
@@ -33,6 +35,7 @@ export async function startServer({
   app.locals.realtime = realtime;
   app.locals.simulator = simulators.get('demo') || null;
   app.locals.simulators = simulators;
+  app.locals.pushConfig = pushConfig;
 
   for (const simulator of simulators.values()) simulator.start();
 

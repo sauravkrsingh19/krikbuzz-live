@@ -5,6 +5,7 @@ function provider() {
   if (explicit === 'gemini' && process.env.GEMINI_API_KEY) return 'gemini';
   if (explicit === 'groq' && process.env.GROQ_API_KEY) return 'groq';
   if (explicit === 'openrouter' && process.env.OPENROUTER_API_KEY) return 'openrouter';
+  if (explicit === 'bedrock' || process.env.BEDROCK_MODEL) return 'bedrock';
   if (process.env.GEMINI_API_KEY) return 'gemini';
   if (process.env.GROQ_API_KEY) return 'groq';
   if (process.env.OPENROUTER_API_KEY) return 'openrouter';
@@ -33,6 +34,28 @@ async function callLLM({ system, user, maxTokens = 120, temperature = 0.7 }) {
       if (!res.ok) return null;
       const data = await res.json();
       return data?.candidates?.[0]?.content?.parts?.map((x) => x.text).join('')?.trim() || null;
+    }
+
+    if (p === 'bedrock') {
+      const { BedrockRuntimeClient, InvokeModelCommand } = await import('@aws-sdk/client-bedrock-runtime');
+      const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION || 'us-east-1' });
+      const modelId = process.env.BEDROCK_MODEL || 'anthropic.claude-3-haiku-20240307-v1:0';
+      const body = JSON.stringify({
+        anthropic_version: 'bedrock-2023-05-31',
+        max_tokens: maxTokens,
+        temperature,
+        system,
+        messages: [{ role: 'user', content: user }]
+      });
+      const out = await client.send(new InvokeModelCommand({
+        modelId,
+        contentType: 'application/json',
+        accept: 'application/json',
+        body
+      }));
+      const data = JSON.parse(new TextDecoder().decode(out.body));
+      const content = data?.content?.[0]?.text || data?.completion || '';
+      return String(content).trim() || null;
     }
 
     const base = p === 'groq'
@@ -227,4 +250,23 @@ export async function answerQuestion(question, stats) {
   const clean = String(answer || '').replace(/\s+/g, ' ').trim();
   if (!clean || /i do not have that data/i.test(clean)) return REFUSAL;
   return clean.slice(0, 600);
+}
+
+export async function summarizeInnings(context) {
+  const fallbackHighlights = (context.fallbackHighlights || []).slice(0, 3);
+  const fallback = {
+    summary: context.fallbackSummary || `${context.battingTeam} finished ${context.score?.runs ?? 0}/${context.score?.wickets ?? 0}.`,
+    highlights: fallbackHighlights
+  };
+  const text = await callLLM({
+    system: 'You write a crisp 2-sentence cricket innings summary using ONLY the provided stats. Do not invent numbers.',
+    user: `Innings stats JSON:\n${JSON.stringify(context).slice(0, 4000)}`,
+    maxTokens: 120,
+    temperature: 0.5
+  });
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return {
+    summary: clean && clean.length <= 400 ? clean : fallback.summary,
+    highlights: fallbackHighlights
+  };
 }

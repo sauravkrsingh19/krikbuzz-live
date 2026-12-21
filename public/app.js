@@ -17,6 +17,8 @@ const els = {
   authArea: $('authArea'),
   connBadge: $('connBadge'),
   matchSelect: $('matchSelect'),
+  pushBtn: $('pushBtn'),
+  askMic: $('askMic'),
   scoreBody: $('scoreBody'),
   inningsList: $('inningsList'),
   feed: $('feed'),
@@ -337,6 +339,9 @@ function connectWS() {
     } else if (msg.type === 'over_scored') {
       refreshMatch();
       loadLeaderboard();
+    } else if (msg.type === 'innings_summary') {
+      addSummaryItem(msg);
+      refreshMatch();
     }
   };
   ws.onclose = () => {
@@ -461,7 +466,81 @@ els.askForm.addEventListener('submit', async (event) => {
   }
 });
 
+function addSummaryItem(data) {
+  els.feedEmpty.style.display = 'none';
+  const li = document.createElement('li');
+  li.className = 'feed-item boundary';
+  li.innerHTML = `
+    <div class="feed-top"><span>Innings ${data.innings} summary</span><span>${escapeHtml(data.score || '')}</span></div>
+    <div class="feed-text">${escapeHtml(data.summary || '')}</div>
+    <div class="ai">${(data.highlights || []).map((h) => escapeHtml(h)).join(' • ')}</div>`;
+  els.feed.prepend(li);
+  while (els.feed.children.length > 80) els.feed.lastElementChild.remove();
+}
+
+function urlBase64ToUint8Array(base64) {
+  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+  const b64 = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function setupPush() {
+  try {
+    const cfg = await api('/api/push/config');
+    if (!cfg.enabled || !cfg.publicKey) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    els.pushBtn.hidden = false;
+    els.pushBtn.addEventListener('click', async () => {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          els.pushBtn.textContent = 'Blocked';
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(cfg.publicKey)
+        });
+        await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), matchId: state.matchId } });
+        els.pushBtn.textContent = 'Alerts on';
+      } catch {
+        els.pushBtn.textContent = 'Alerts failed';
+      }
+    });
+  } catch {
+    // push is optional
+  }
+}
+
+function setupVoiceAsk() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  els.askMic.hidden = false;
+  els.askMic.addEventListener('click', () => {
+    const rec = new SR();
+    rec.lang = 'en-US';
+    rec.interimResults = false;
+    els.askMic.textContent = 'Listening…';
+    rec.onresult = (event) => {
+      const text = event.results?.[0]?.[0]?.transcript || '';
+      if (text) {
+        els.askInput.value = text;
+        if (els.askForm.requestSubmit) els.askForm.requestSubmit();
+      }
+    };
+    rec.onerror = () => { els.askMic.textContent = 'Mic error'; };
+    rec.onend = () => { els.askMic.textContent = 'Mic'; };
+    rec.start();
+  });
+}
+
 renderAuth();
+setupPush();
+setupVoiceAsk();
 loadMatches();
 
 if ('serviceWorker' in navigator) {

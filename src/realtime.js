@@ -1,10 +1,16 @@
 import { WebSocketServer } from 'ws';
+import Redis from 'ioredis';
 import { ballsSince } from './db.js';
 import { serializeBall } from './match.js';
 
-export function attachRealtime(server, db) {
+const CHANNEL = 'krikbuzz:events';
+
+export function attachRealtime(server, db, { redisUrl = process.env.REDIS_URL || '' } = {}) {
   const wss = new WebSocketServer({ noServer: true });
   const rooms = new Map();
+  const useRedis = Boolean(redisUrl);
+  let publisher = null;
+  let subscriber = null;
 
   function roomFor(matchId) {
     if (!rooms.has(matchId)) rooms.set(matchId, new Set());
@@ -12,12 +18,10 @@ export function attachRealtime(server, db) {
   }
 
   function send(ws, payload) {
-    if (ws.readyState === ws.OPEN) {
-      ws.send(JSON.stringify(payload));
-    }
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(payload));
   }
 
-  function broadcast(matchId, payload) {
+  function localBroadcast(matchId, payload) {
     const room = rooms.get(matchId);
     if (!room) return;
     const text = JSON.stringify(payload);
@@ -26,8 +30,7 @@ export function attachRealtime(server, db) {
     }
   }
 
-  function broadcastBall(matchId, row) {
-    const ball = serializeBall(row);
+  function localBall(matchId, ball) {
     const room = rooms.get(matchId);
     if (!room) return;
     const text = JSON.stringify({ type: 'ball', ...ball });
@@ -39,16 +42,48 @@ export function attachRealtime(server, db) {
     }
   }
 
-  function broadcastChat(matchId, message) {
-    broadcast(matchId, { type: 'chat', message });
+  function localChat(matchId, message) {
+    const room = rooms.get(matchId);
+    if (!room) return;
+    for (const client of room) {
+      if ((message.id || 0) > (client.lastChatId || 0) && client.ws.readyState === client.ws.OPEN) {
+        client.ws.send(JSON.stringify({ type: 'chat', message }));
+        client.lastChatId = message.id || client.lastChatId;
+      }
+    }
   }
 
-  function broadcastLeaderboard(matchId, leaderboard) {
-    broadcast(matchId, { type: 'leaderboard', matchId, leaderboard });
+  function localHandle(event) {
+    if (!event || !event.matchId) return;
+    switch (event.event) {
+      case 'ball': localBall(event.matchId, event.ball); break;
+      case 'chat': localChat(event.matchId, event.message); break;
+      case 'leaderboard': localBroadcast(event.matchId, { type: 'leaderboard', matchId: event.matchId, leaderboard: event.leaderboard }); break;
+      case 'ai_commentary': localBroadcast(event.matchId, { type: 'ai_commentary', matchId: event.matchId, seq: event.seq, text: event.text }); break;
+      case 'over_scored': localBroadcast(event.matchId, { type: 'over_scored', ...event.data }); break;
+      case 'innings_summary': localBroadcast(event.matchId, { type: 'innings_summary', ...event.data }); break;
+      default: localBroadcast(event.matchId, event.payload || event);
+    }
   }
 
-  function broadcastAiCommentary(matchId, seq, text) {
-    broadcast(matchId, { type: 'ai_commentary', matchId, seq, text });
+  function emit(event) {
+    if (useRedis && publisher) {
+      publisher.publish(CHANNEL, JSON.stringify(event)).catch(() => {});
+      return;
+    }
+    localHandle(event);
+  }
+
+  if (useRedis) {
+    publisher = new Redis(redisUrl, { lazyConnect: false, maxRetriesPerRequest: 2 });
+    subscriber = new Redis(redisUrl, { lazyConnect: false, maxRetriesPerRequest: 2 });
+    subscriber.subscribe(CHANNEL).catch(() => {});
+    subscriber.on('message', (channel, message) => {
+      if (channel !== CHANNEL) return;
+      try { localHandle(JSON.parse(message)); } catch {}
+    });
+    publisher.on('error', () => {});
+    subscriber.on('error', () => {});
   }
 
   server.on('upgrade', (req, socket, head) => {
@@ -66,7 +101,7 @@ export function attachRealtime(server, db) {
     const url = new URL(req.url, 'http://localhost');
     const matchId = url.searchParams.get('matchId') || 'demo';
     const since = Number.parseInt(url.searchParams.get('since') || '0', 10) || 0;
-    const client = { ws, matchId, lastSentSeq: since };
+    const client = { ws, matchId, lastSentSeq: since, lastChatId: 0 };
 
     const backlog = ballsSince(db, matchId, since);
     for (const row of backlog) {
@@ -84,17 +119,35 @@ export function attachRealtime(server, db) {
 
   return {
     wss,
-    broadcast,
-    broadcastBall,
-    broadcastChat,
-    broadcastLeaderboard,
-    broadcastAiCommentary,
+    broadcast(matchId, payload) {
+      emit({ matchId, event: 'message', payload });
+    },
+    broadcastBall(matchId, row) {
+      emit({ matchId, event: 'ball', ball: serializeBall(row) });
+    },
+    broadcastChat(matchId, message) {
+      emit({ matchId, event: 'chat', message });
+    },
+    broadcastLeaderboard(matchId, leaderboard) {
+      emit({ matchId, event: 'leaderboard', leaderboard });
+    },
+    broadcastAiCommentary(matchId, seq, text) {
+      emit({ matchId, event: 'ai_commentary', seq, text });
+    },
+    broadcastOverScored(matchId, data) {
+      emit({ matchId, event: 'over_scored', data });
+    },
+    broadcastInningsSummary(matchId, data) {
+      emit({ matchId, event: 'innings_summary', data });
+    },
     close() {
       for (const room of rooms.values()) {
         for (const client of room) client.ws.close();
       }
       rooms.clear();
       wss.close();
+      if (publisher) publisher.disconnect();
+      if (subscriber) subscriber.disconnect();
     }
   };
 }
