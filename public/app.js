@@ -8,6 +8,7 @@ const state = {
   ws: null,
   wsRetry: 0,
   scoreTimer: null,
+  scorecardTimer: null,
   authMode: 'login',
   lastFocus: null,
   leaderboard: []
@@ -18,10 +19,13 @@ const els = {
   authArea: $('authArea'),
   connBadge: $('connBadge'),
   matchSelect: $('matchSelect'),
+  installBtn: $('installBtn'),
   pushBtn: $('pushBtn'),
   askMic: $('askMic'),
   scoreBody: $('scoreBody'),
   inningsList: $('inningsList'),
+  scorecardBody: $('scorecardBody'),
+  scorecardMeta: $('scorecardMeta'),
   feed: $('feed'),
   feedEmpty: $('feedEmpty'),
   feedToggle: $('feedToggle'),
@@ -205,6 +209,79 @@ function scheduleScoreRefresh() {
   }, 250);
 }
 
+function scheduleScorecardRefresh() {
+  if (state.scorecardTimer) return;
+  state.scorecardTimer = setTimeout(() => {
+    state.scorecardTimer = null;
+    loadScorecard();
+  }, 250);
+}
+
+async function loadScorecard() {
+  try {
+    const data = await api(`/api/matches/${state.matchId}/scorecard`);
+    renderScorecard(data.scorecard);
+  } catch {
+    // Scorecard is best-effort; the live score feed remains the source of truth.
+  }
+}
+
+function computeMom(sc) {
+  const batsmen = (sc.batsmen || []).slice().sort((a, b) => (b.runs - a.runs) || (b.strikeRate - a.strikeRate));
+  const bowlers = (sc.bowlers || []).slice().sort((a, b) => (b.wickets - a.wickets) || (a.economy - b.economy));
+  const bat = batsmen[0] || null;
+  const bowl = bowlers[0] || null;
+  const batImpact = bat ? bat.runs + (bat.sixes || 0) * 2 : 0;
+  const bowlImpact = bowl ? bowl.wickets * 22 + Math.max(0, 12 - bowl.economy) : 0;
+  if (bowl && bowlImpact >= batImpact) {
+    return { kind: 'bowler', name: bowl.name, line: `${bowl.wickets}/${bowl.runsConceded} (${bowl.economy} eco)` };
+  }
+  if (bat) return { kind: 'batsman', name: bat.name, line: `${bat.runs} (${bat.balls} balls) · SR ${bat.strikeRate}` };
+  if (bowl) return { kind: 'bowler', name: bowl.name, line: `${bowl.wickets}/${bowl.runsConceded} (${bowl.economy} eco)` };
+  return null;
+}
+
+function renderScorecard(sc) {
+  if (!els.scorecardBody || !els.scorecardMeta) return;
+  if (!sc || (!(sc.batsmen || []).length && !(sc.bowlers || []).length)) {
+    els.scorecardMeta.textContent = '';
+    els.scorecardBody.innerHTML = '<p class="muted">No player stats yet — wait for the first innings balls.</p>';
+    return;
+  }
+  els.scorecardMeta.textContent = `Innings ${sc.innings} · Cycle ${sc.cycle}`;
+  const mom = computeMom(sc);
+  const momHtml = mom ? `<div class="mom-badge">Man of the match · ${escapeHtml(mom.name)} — ${escapeHtml(mom.line)}</div>` : '';
+  const batRows = (sc.batsmen || []).map((b) => `<tr><td>${escapeHtml(b.name)}${b.notOut ? ' <span class="notout" title="Not out">*</span>' : ''}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.strikeRate}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No batting data</td></tr>';
+  const bowlRows = (sc.bowlers || []).map((b) => {
+    const d = b.dismissals || {};
+    const parts = [
+      d.bowled && `${d.bowled}b`,
+      d.caught && `${d.caught}c`,
+      d.lbw && `${d.lbw}lbw`,
+      d.runOut && `${d.runOut}ro`,
+      d.stumped && `${d.stumped}st`,
+      d.hitWicket && `${d.hitWicket}hw`
+    ].filter(Boolean);
+    return `<tr><td>${escapeHtml(b.name)}</td><td>${b.wickets}/${b.runsConceded}</td><td>${b.balls}</td><td>${b.economy}</td><td>${parts.length ? parts.join(' ') : '—'}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">No bowling data</td></tr>';
+  els.scorecardBody.innerHTML = `
+    ${momHtml}
+    <div class="scorecard-grid">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Batsman</th><th>Runs</th><th>Balls</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
+          <tbody>${batRows}</tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Bowler</th><th>W/R</th><th>Bls</th><th>Eco</th><th>Dismissals</th></tr></thead>
+          <tbody>${bowlRows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
 function feedItem(ball) {
   const li = document.createElement('li');
   const kind = ball.wicket ? 'wicket' : ball.runs === 6 ? 'six' : ball.runs === 4 ? 'four' : ball.runs === 0 ? 'dot' : '';
@@ -367,6 +444,7 @@ function connectWS() {
       }
       addFeedItem(msg);
       scheduleScoreRefresh();
+      scheduleScorecardRefresh();
     } else if (msg.type === 'resync') {
       state.lastSeq = msg.latestSeq || 0;
       localStorage.setItem(`kb_lastSeq_${state.matchId}`, String(state.lastSeq));
@@ -374,6 +452,7 @@ function connectWS() {
       loadLeaderboard();
       loadChat();
       loadRecentBalls();
+      loadScorecard();
     } else if (msg.type === 'chat') {
       appendChat(msg.message);
     } else if (msg.type === 'leaderboard') {
@@ -383,9 +462,11 @@ function connectWS() {
     } else if (msg.type === 'over_scored') {
       refreshMatch();
       loadLeaderboard();
+      loadScorecard();
     } else if (msg.type === 'innings_summary') {
       addSummaryItem(msg);
       refreshMatch();
+      loadScorecard();
     }
   };
   ws.onclose = () => {
@@ -419,7 +500,7 @@ async function selectMatch(matchId) {
   els.feedEmpty.textContent = 'Loading deliveries…';
   setBadge('connecting', '');
   try {
-    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls()]);
+    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls(), loadScorecard()]);
   } finally {
     connectWS();
   }
@@ -442,7 +523,7 @@ async function loadMatches() {
     els.matchSelect.onchange = () => selectMatch(els.matchSelect.value);
     state.matchId = preferred.id;
     state.lastSeq = Number(localStorage.getItem(`kb_lastSeq_${state.matchId}`) || 0);
-    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls()]);
+    await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls(), loadScorecard()]);
     connectWS();
   } catch (err) {
     els.scoreBody.innerHTML = `<p class="muted">Could not load matches: ${escapeHtml(err.message)}</p>`;
@@ -603,7 +684,29 @@ function setupVoiceAsk() {
   });
 }
 
+let deferredInstallPrompt = null;
+function setupInstall() {
+  if (!els.installBtn) return;
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    els.installBtn.hidden = false;
+  });
+  els.installBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => null);
+    deferredInstallPrompt = null;
+    els.installBtn.hidden = true;
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    els.installBtn.hidden = true;
+  });
+}
+
 renderAuth();
+setupInstall();
 setupPush();
 setupVoiceAsk();
 loadMatches();

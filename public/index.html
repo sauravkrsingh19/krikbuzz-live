@@ -19,6 +19,7 @@
       <div class="card-head">
         <h1 id="scoreTitle">Live score</h1>
         <div class="head-actions">
+          <button id="installBtn" class="ghost" type="button" hidden>Install</button>
           <button id="pushBtn" class="ghost" type="button" hidden>Alerts</button>
           <select id="matchSelect" aria-label="Select match"></select>
           <span id="connBadge" class="badge">connecting</span>
@@ -28,6 +29,14 @@
         <p class="muted">Loading match…</p>
       </div>
       <div id="inningsList" class="innings"></div>
+    </section>
+
+    <section class="card player-scorecard" aria-labelledby="scorecardTitle">
+      <div class="card-head">
+        <h2 id="scorecardTitle">Player scorecard</h2>
+        <span id="scorecardMeta" class="muted"></span>
+      </div>
+      <div id="scorecardBody" class="scorecard-body"><p class="muted">Loading player stats…</p></div>
     </section>
 
     <section class="card" aria-labelledby="feedTitle">
