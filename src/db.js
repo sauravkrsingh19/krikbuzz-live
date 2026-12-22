@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS balls (
   runs INTEGER NOT NULL,
   wicket INTEGER NOT NULL DEFAULT 0,
   legal INTEGER NOT NULL DEFAULT 1,
+  fours INTEGER NOT NULL DEFAULT 0,
+  sixes INTEGER NOT NULL DEFAULT 0,
+  wicket_kind TEXT,
+  fielder TEXT,
   commentary TEXT,
   ai_commentary TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -116,10 +120,10 @@ const DEFAULT_MATCHES = [
   { id: 'wi-sl', name: 'West Indies vs Sri Lanka', team1: 'West Indies', team2: 'Sri Lanka' }
 ];
 
-function ensureColumn(db, table, column) {
+function ensureColumn(db, table, column, definition = 'TEXT') {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
   if (!cols.includes(column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
 }
 
@@ -132,6 +136,10 @@ export function initDb(dbPath = './data/krikbuzz.db') {
   db.exec(SCHEMA);
   ensureColumn(db, 'matches', 'team1');
   ensureColumn(db, 'matches', 'team2');
+  ensureColumn(db, 'balls', 'fours', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'balls', 'sixes', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'balls', 'wicket_kind');
+  ensureColumn(db, 'balls', 'fielder');
   const insertMatch = db.prepare(
     'INSERT OR IGNORE INTO matches (id, name, status, team1, team2) VALUES (?, ?, ?, ?, ?)'
   );
@@ -199,13 +207,16 @@ export function insertBall(db, ball) {
     INSERT INTO balls (
       match_id, cycle, innings, over, ball_in_over,
       batsman, bowler, batting_team, bowling_team,
-      runs, wicket, legal, commentary, ai_commentary
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      runs, wicket, legal, fours, sixes, wicket_kind, fielder,
+      commentary, ai_commentary
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const info = stmt.run(
     ball.match_id, ball.cycle, ball.innings, ball.over, ball.ball_in_over,
     ball.batsman, ball.bowler, ball.batting_team, ball.bowling_team,
     ball.runs, ball.wicket ? 1 : 0, ball.legal ? 1 : 0,
+    ball.fours ?? 0, ball.sixes ?? 0,
+    ball.wicket_kind ?? ball.wicketKind ?? null, ball.fielder ?? null,
     ball.commentary ?? null, ball.ai_commentary ?? null
   );
   return { ...ball, seq: Number(info.lastInsertRowid) };
@@ -343,7 +354,9 @@ export function aggregateByBatsman(db, matchId, cycle, innings) {
   return db.prepare(`
     SELECT batsman, batting_team, COUNT(*) AS balls,
            COALESCE(SUM(runs), 0) AS runs,
-           COALESCE(SUM(wicket), 0) AS wickets
+           COALESCE(SUM(wicket), 0) AS wickets,
+           COALESCE(SUM(fours), 0) AS fours,
+           COALESCE(SUM(sixes), 0) AS sixes
     FROM balls
     WHERE match_id = ? AND cycle = ? AND innings = ?
     GROUP BY batsman, batting_team
@@ -355,7 +368,15 @@ export function aggregateByBowler(db, matchId, cycle, innings) {
   return db.prepare(`
     SELECT bowler, bowling_team, COUNT(*) AS balls,
            COALESCE(SUM(runs), 0) AS runs_conceded,
-           COALESCE(SUM(wicket), 0) AS wickets
+           COALESCE(SUM(wicket), 0) AS wickets,
+           COALESCE(SUM(fours), 0) AS fours,
+           COALESCE(SUM(sixes), 0) AS sixes,
+           COALESCE(SUM(CASE WHEN wicket = 1 AND wicket_kind = 'bowled' THEN 1 ELSE 0 END), 0) AS bowled,
+           COALESCE(SUM(CASE WHEN wicket = 1 AND wicket_kind = 'caught' THEN 1 ELSE 0 END), 0) AS caught,
+           COALESCE(SUM(CASE WHEN wicket = 1 AND wicket_kind = 'lbw' THEN 1 ELSE 0 END), 0) AS lbw,
+           COALESCE(SUM(CASE WHEN wicket = 1 AND wicket_kind = 'run_out' THEN 1 ELSE 0 END), 0) AS run_out,
+           COALESCE(SUM(CASE WHEN wicket = 1 AND wicket_kind = 'stumped' THEN 1 ELSE 0 END), 0) AS stumped,
+           COALESCE(SUM(CASE WHEN wicket = 1 AND wicket_kind = 'hit_wicket' THEN 1 ELSE 0 END), 0) AS hit_wicket
     FROM balls
     WHERE match_id = ? AND cycle = ? AND innings = ?
     GROUP BY bowler, bowling_team

@@ -13,6 +13,7 @@ import {
   currentBatsman,
   currentBowler,
   initialState,
+  teamPlayers,
   WKTS_PER_INNINGS
 } from './state.js';
 import {
@@ -36,19 +37,51 @@ const OUTCOMES = [
 ];
 const WICKET_RUNS = [0, 0, 0, 0, 1, 1, 1, 2, 2, 4, 6];
 
-function pickWeighted() {
-  const total = OUTCOMES.reduce((sum, o) => sum + o.weight, 0);
+const DISMISSALS = [
+  { kind: 'bowled', weight: 25, fielder: false },
+  { kind: 'caught', weight: 55, fielder: true },
+  { kind: 'lbw', weight: 10, fielder: false },
+  { kind: 'run_out', weight: 5, fielder: true },
+  { kind: 'stumped', weight: 3, fielder: true },
+  { kind: 'hit_wicket', weight: 2, fielder: false }
+];
+
+function pickWeightedItem(items) {
+  const total = items.reduce((sum, item) => sum + item.weight, 0);
   let r = Math.random() * total;
-  for (const outcome of OUTCOMES) {
-    r -= outcome.weight;
-    if (r <= 0) {
-      if (outcome.wicket) {
-        return { runs: WICKET_RUNS[Math.floor(Math.random() * WICKET_RUNS.length)], wicket: true };
-      }
-      return { runs: outcome.runs, wicket: false };
-    }
+  for (const item of items) {
+    r -= item.weight;
+    if (r <= 0) return item;
   }
-  return { runs: 0, wicket: false };
+  return items[items.length - 1];
+}
+
+function pickFielder(state) {
+  const players = teamPlayers(state.bowling_team);
+  return players.length ? players[Math.floor(Math.random() * players.length)] : null;
+}
+
+function pickWeighted(state) {
+  const outcome = pickWeightedItem(OUTCOMES);
+  if (outcome.wicket) {
+    const dismissal = pickWeightedItem(DISMISSALS);
+    return {
+      runs: WICKET_RUNS[Math.floor(Math.random() * WICKET_RUNS.length)],
+      wicket: true,
+      fours: 0,
+      sixes: 0,
+      wicketKind: dismissal.kind,
+      fielder: dismissal.fielder ? pickFielder(state) : null
+    };
+  }
+  return {
+    runs: outcome.runs,
+    wicket: false,
+    fours: outcome.runs === 4 ? 1 : 0,
+    sixes: outcome.runs === 6 ? 1 : 0,
+    wicketKind: null,
+    fielder: null
+  };
 }
 
 export function ensureSimState(db, matchId = 'demo') {
@@ -75,7 +108,7 @@ export function createSimulator({ db, realtime, matchId = 'demo', intervalMs = N
 
   function produceBall() {
     const state = ensureSimState(db, matchId);
-    const outcome = pickWeighted();
+    const outcome = pickWeighted(state);
     const delivery = state.ball_in_over + 1;
     const batsman = currentBatsman(state);
     const bowler = currentBowler(state);
@@ -97,6 +130,10 @@ export function createSimulator({ db, realtime, matchId = 'demo', intervalMs = N
       runs: outcome.runs,
       wicket: outcome.wicket ? 1 : 0,
       legal: 1,
+      fours: outcome.fours,
+      sixes: outcome.sixes,
+      wicket_kind: outcome.wicketKind,
+      fielder: outcome.fielder,
       commentary: null,
       ai_commentary: null
     });

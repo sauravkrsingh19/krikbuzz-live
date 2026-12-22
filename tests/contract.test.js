@@ -196,6 +196,12 @@ test('krikbuzz live contract', async (t) => {
   assert.ok(row, 'fan should appear on leaderboard after scoring');
   assert.equal(row.points, expected);
 
+  const sc = await api(port, '/api/matches/demo/scorecard');
+  assert.equal(sc.status, 200);
+  assert.ok(Array.isArray(sc.body.scorecard.batsmen));
+  assert.ok(Array.isArray(sc.body.scorecard.bowlers));
+  assert.ok(sc.body.scorecard.batsmen.length >= 1);
+
   // Chat: rate limit, moderation, realtime message shape
   res = await api(port, '/api/matches/demo/chat', { method: 'POST', token: fanToken, body: { text: 'first!' } });
   assert.equal(res.status, 201);

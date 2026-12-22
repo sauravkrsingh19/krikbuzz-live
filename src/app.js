@@ -28,6 +28,7 @@ import {
   getLeaderboard,
   getMatchStats,
   getNextPredictionTarget,
+  getPlayerScorecard,
   getRecentChat,
   getScoreboard,
   getTailBalls,
@@ -168,6 +169,12 @@ export function createApp({ db }) {
     const match = getMatch(db, req.params.id);
     if (!match) return res.status(404).json({ error: 'match not found' });
     return res.json({ leaderboard: getLeaderboard(db, match.id) });
+  });
+
+  app.get('/api/matches/:id/scorecard', (req, res) => {
+    const match = getMatch(db, req.params.id);
+    if (!match) return res.status(404).json({ error: 'match not found' });
+    return res.json({ scorecard: getPlayerScorecard(db, match.id) });
   });
 
   app.get('/api/matches/:id/chat', (req, res) => {

@@ -38,6 +38,10 @@ export function serializeBall(row) {
     runs: row.runs,
     wicket: Boolean(row.wicket),
     legal: Boolean(row.legal),
+    fours: row.fours ?? 0,
+    sixes: row.sixes ?? 0,
+    wicketKind: row.wicket_kind || null,
+    fielder: row.fielder || null,
     commentary: row.commentary,
     aiCommentary: row.ai_commentary,
     createdAt: row.created_at
@@ -281,6 +285,61 @@ export function getMatchStats(db, matchId) {
     currentInnings: currentInningsStats,
     nextOver,
     ballsBowled: allBalls.length
+  };
+}
+
+export function getPlayerScorecard(db, matchId) {
+  const match = getMatch(db, matchId);
+  const latest = latestInningsWithBalls(db, matchId);
+  if (!latest) {
+    const teams = teamsForInningsRow(match, 1);
+    return {
+      matchId,
+      cycle: 1,
+      innings: 1,
+      battingTeam: teams.batting,
+      bowlingTeam: teams.bowling,
+      batsmen: [],
+      bowlers: []
+    };
+  }
+  const teams = teamsForInningsRow(match, latest.innings);
+  const batsmen = aggregateByBatsman(db, matchId, latest.cycle, latest.innings).map((b) => ({
+    name: b.batsman,
+    team: b.batting_team,
+    runs: b.runs,
+    balls: b.balls,
+    fours: b.fours,
+    sixes: b.sixes,
+    strikeRate: b.balls ? Number(((b.runs / b.balls) * 100).toFixed(1)) : 0,
+    notOut: b.balls > 0 && b.wickets === 0
+  }));
+  const bowlers = aggregateByBowler(db, matchId, latest.cycle, latest.innings).map((b) => ({
+    name: b.bowler,
+    team: b.bowling_team,
+    wickets: b.wickets,
+    runsConceded: b.runs_conceded,
+    balls: b.balls,
+    fours: b.fours,
+    sixes: b.sixes,
+    economy: b.balls ? Number(((b.runs_conceded * 6) / b.balls).toFixed(2)) : 0,
+    dismissals: {
+      bowled: b.bowled || 0,
+      caught: b.caught || 0,
+      lbw: b.lbw || 0,
+      runOut: b.run_out || 0,
+      stumped: b.stumped || 0,
+      hitWicket: b.hit_wicket || 0
+    }
+  }));
+  return {
+    matchId,
+    cycle: latest.cycle,
+    innings: latest.innings,
+    battingTeam: teams.batting,
+    bowlingTeam: teams.bowling,
+    batsmen,
+    bowlers
   };
 }
 
