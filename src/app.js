@@ -41,9 +41,19 @@ import { answerQuestion, moderateChat } from './ai.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LEN = 254;
+const MAX_PASSWORD_LEN = 128;
+const MAX_NAME_LEN = 80;
+const MAX_CHAT_LEN = 280;
+const MAX_QUESTION_LEN = 500;
+const MAX_ENDPOINT_LEN = 2048;
+const MAX_KEY_LEN = 512;
+const MAX_MATCH_ID_LEN = 80;
 
 const chatHits = new Map();
 const authHits = new Map();
+const askHits = new Map();
+const pushHits = new Map();
 
 function ah(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -62,21 +72,27 @@ function clientIp(req) {
   return String(fwd || req.socket?.remoteAddress || '').split(',')[0].trim() || 'unknown';
 }
 
-function authRateLimit(req, res, next) {
+function windowRateLimit({ map, key, limit, windowMs }) {
   const now = Date.now();
-  const key = `${req.path}:${clientIp(req)}`;
-  const hits = (authHits.get(key) || []).filter((t) => now - t < 10000);
-  if (hits.length >= 30) {
-    authHits.set(key, hits);
-    return res.status(429).json({ error: 'too many auth attempts, try again shortly' });
+  const hits = (map.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= limit) {
+    map.set(key, hits);
+    return true;
   }
   hits.push(now);
-  authHits.set(key, hits);
-  if (authHits.size > 5000) {
-    for (const [k, v] of authHits) {
-      if (v.every((t) => now - t >= 10000)) authHits.delete(k);
-      if (authHits.size <= 5000) break;
+  map.set(key, hits);
+  if (map.size > 5000) {
+    for (const [k, v] of map) {
+      if (v.every((t) => now - t >= windowMs)) map.delete(k);
+      if (map.size <= 5000) break;
     }
+  }
+  return false;
+}
+
+function authRateLimit(req, res, next) {
+  if (windowRateLimit({ map: authHits, key: `${req.path}:${clientIp(req)}`, limit: 30, windowMs: 10000 })) {
+    return res.status(429).json({ error: 'too many auth attempts, try again shortly' });
   }
   next();
 }
@@ -100,12 +116,22 @@ export function createApp({ db }) {
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
+  app.get('/api/ready', (req, res) => {
+    try {
+      db.prepare('SELECT 1').get();
+      return res.json({ ready: true, status: 'ok', uptime: Math.round(process.uptime()) });
+    } catch {
+      return res.status(503).json({ ready: false, status: 'not ready' });
+    }
+  });
+
   app.post('/api/auth/signup', authRateLimit, ah(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const name = String(req.body?.name || '').trim() || email.split('@')[0];
-    if (!EMAIL_RE.test(email)) return badRequest(res, 'valid email is required');
-    if (password.length < 6) return badRequest(res, 'password must be at least 6 characters');
+    if (email.length > MAX_EMAIL_LEN || !EMAIL_RE.test(email)) return badRequest(res, 'valid email is required');
+    if (password.length < 6 || password.length > MAX_PASSWORD_LEN) return badRequest(res, 'password must be 6-128 characters');
+    if (name.length > MAX_NAME_LEN) return badRequest(res, 'name is too long');
     if (userByEmail(db, email)) return res.status(409).json({ error: 'email already registered' });
     const user = createUser(db, {
       id: cryptoRandomId(),
@@ -120,6 +146,9 @@ export function createApp({ db }) {
   app.post('/api/auth/login', authRateLimit, ah(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
+    if (email.length > MAX_EMAIL_LEN || password.length > MAX_PASSWORD_LEN) {
+      return badRequest(res, 'input is too long');
+    }
     const user = userByEmail(db, email);
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'invalid email or password' });
@@ -225,6 +254,8 @@ export function createApp({ db }) {
     const match = getMatch(db, req.params.id);
     if (!match) return res.status(404).json({ error: 'match not found' });
     const text = String(req.body?.text || '').trim();
+    if (!text) return badRequest(res, 'message is required');
+    if (text.length > MAX_CHAT_LEN) return badRequest(res, 'message too long');
     const key = `${match.id}:${req.user.id}`;
     const now = Date.now();
     const hits = (chatHits.get(key) || []).filter((t) => now - t < 10000);
@@ -258,8 +289,12 @@ export function createApp({ db }) {
   app.post('/api/matches/:id/ask', ah(async (req, res) => {
     const match = getMatch(db, req.params.id);
     if (!match) return res.status(404).json({ error: 'match not found' });
-    const question = String(req.body?.question || '');
-    if (!question.trim()) return badRequest(res, 'question is required');
+    const question = String(req.body?.question || '').trim();
+    if (!question) return badRequest(res, 'question is required');
+    if (question.length > MAX_QUESTION_LEN) return badRequest(res, 'question too long');
+    if (windowRateLimit({ map: askHits, key: clientIp(req), limit: 10, windowMs: 10000 })) {
+      return res.status(429).json({ error: 'rate limit: max 10 questions per 10 seconds' });
+    }
     const stats = getMatchStats(db, match.id);
     const answer = await answerQuestion(question, stats);
     return res.json({ answer });
@@ -281,11 +316,24 @@ export function createApp({ db }) {
 
   app.post('/api/push/subscribe', ah(async (req, res) => {
     const sub = req.body?.subscription;
-    if (!sub?.endpoint || !sub?.keys) return badRequest(res, 'subscription is required');
+    const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint.trim() : '';
+    const keys = sub?.keys;
+    const matchId = String(req.body?.matchId || 'demo').trim() || 'demo';
+    if (!endpoint || endpoint.length > MAX_ENDPOINT_LEN || !/^https:\/\//.test(endpoint)) {
+      return badRequest(res, 'valid subscription endpoint is required');
+    }
+    if (!keys || typeof keys.p256dh !== 'string' || !keys.p256dh || keys.p256dh.length > MAX_KEY_LEN ||
+        typeof keys.auth !== 'string' || !keys.auth || keys.auth.length > MAX_KEY_LEN) {
+      return badRequest(res, 'subscription keys are required');
+    }
+    if (matchId.length > MAX_MATCH_ID_LEN) return badRequest(res, 'matchId is too long');
+    if (windowRateLimit({ map: pushHits, key: clientIp(req), limit: 10, windowMs: 10000 })) {
+      return res.status(429).json({ error: 'rate limit: max 10 subscriptions per 10 seconds' });
+    }
     upsertPushSubscription(db, {
-      endpoint: sub.endpoint,
-      matchId: String(req.body?.matchId || 'demo'),
-      keys: sub.keys
+      endpoint,
+      matchId,
+      keys: { p256dh: keys.p256dh, auth: keys.auth }
     });
     return res.json({ ok: true });
   }));

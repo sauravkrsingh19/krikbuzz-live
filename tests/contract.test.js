@@ -73,6 +73,10 @@ test('krikbuzz live contract', async (t) => {
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
   assert.match(res.headers.get('content-security-policy') || '', /default-src 'self'/);
 
+  res = await api(port, '/api/ready');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.ready, true);
+
   res = await api(port, '/api/matches');
   assert.equal(res.status, 200);
   assert.ok(res.body.matches.some((m) => m.id === 'demo'));
@@ -89,6 +93,13 @@ test('krikbuzz live contract', async (t) => {
 
   res = await api(port, '/api/auth/login', { method: 'POST', body: { email: 'fan@test.local', password: 'wrong' } });
   assert.equal(res.status, 401);
+
+  res = await api(port, '/api/auth/signup', { method: 'POST', body: { email: `${'a'.repeat(250)}@test.local`, password: 'password123', name: 'Fan' } });
+  assert.equal(res.status, 422);
+  res = await api(port, '/api/auth/signup', { method: 'POST', body: { email: 'longname@test.local', password: 'password123', name: 'n'.repeat(100) } });
+  assert.equal(res.status, 422);
+  res = await api(port, '/api/auth/login', { method: 'POST', body: { email: 'fan@test.local', password: 'p'.repeat(200) } });
+  assert.equal(res.status, 422);
 
   res = await api(port, '/api/auth/login', { method: 'POST', body: { adminEmail: 'x', email: 'admin@test.local', password: 'adminpass123' } });
   assert.equal(res.status, 200);
@@ -229,6 +240,45 @@ test('krikbuzz live contract', async (t) => {
   res = await api(port, '/api/matches/demo/ask', { method: 'POST', body: { question: 'what is the airspeed velocity of an unladen swallow?' } });
   assert.equal(res.status, 200);
   assert.match(res.body.answer.toLowerCase(), /only answer|do not have|stored match data/);
+
+  res = await api(port, '/api/matches/demo/ask', { method: 'POST', body: { question: 'x'.repeat(600) } });
+  assert.equal(res.status, 422);
+
+  let askLimited = false;
+  for (let i = 0; i < 12; i += 1) {
+    res = await api(port, '/api/matches/demo/ask', { method: 'POST', body: { question: `rate check ${i}` } });
+    if (res.status === 429) {
+      askLimited = true;
+      break;
+    }
+    assert.equal(res.status, 200);
+  }
+  assert.ok(askLimited, 'ask endpoint should rate limit');
+
+  res = await api(port, '/api/push/subscribe', { method: 'POST', body: {} });
+  assert.equal(res.status, 422);
+  res = await api(port, '/api/push/subscribe', { method: 'POST', body: { subscription: { endpoint: 'http://insecure.example.com/x', keys: { p256dh: 'p', auth: 'a' } } } });
+  assert.equal(res.status, 422);
+
+  let pushLimited = false;
+  for (let i = 0; i < 12; i += 1) {
+    res = await api(port, '/api/push/subscribe', {
+      method: 'POST',
+      body: {
+        matchId: 'demo',
+        subscription: {
+          endpoint: `https://push.example.com/${Date.now()}-${i}`,
+          keys: { p256dh: 'p256dh-key', auth: 'auth-key' }
+        }
+      }
+    });
+    if (res.status === 429) {
+      pushLimited = true;
+      break;
+    }
+    assert.equal(res.status, 200);
+  }
+  assert.ok(pushLimited, 'push subscribe should rate limit');
 
   // Admin-only simulate
   res = await api(port, '/api/matches/demo/simulate', { method: 'POST', token: fanToken });
