@@ -218,11 +218,15 @@ function scheduleScorecardRefresh() {
 }
 
 async function loadScorecard() {
+  const key = `kb_scorecard_${state.matchId}`;
   try {
     const data = await api(`/api/matches/${state.matchId}/scorecard`);
-    renderScorecard(data.scorecard);
+    localStorage.setItem(key, JSON.stringify(data.scorecard || null));
+    renderScorecard(data.scorecard, false);
   } catch {
-    // Scorecard is best-effort; the live score feed remains the source of truth.
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
+    renderScorecard(cached, true);
   }
 }
 
@@ -241,14 +245,14 @@ function computeMom(sc) {
   return null;
 }
 
-function renderScorecard(sc) {
+function renderScorecard(sc, offline = false) {
   if (!els.scorecardBody || !els.scorecardMeta) return;
   if (!sc || (!(sc.batsmen || []).length && !(sc.bowlers || []).length)) {
     els.scorecardMeta.textContent = '';
-    els.scorecardBody.innerHTML = '<p class="muted">No player stats yet — wait for the first innings balls.</p>';
+    els.scorecardBody.innerHTML = `<p class="muted">${offline ? 'Offline — no cached scorecard yet.' : 'No player stats yet — wait for the first innings balls.'}</p>`;
     return;
   }
-  els.scorecardMeta.textContent = `Innings ${sc.innings} · Cycle ${sc.cycle}`;
+  els.scorecardMeta.textContent = `Innings ${sc.innings} · Cycle ${sc.cycle}${offline ? ' · offline cache' : ''}`;
   const mom = computeMom(sc);
   const momHtml = mom ? `<div class="mom-badge">Man of the match · ${escapeHtml(mom.name)} — ${escapeHtml(mom.line)}</div>` : '';
   const batRows = (sc.batsmen || []).map((b) => `<tr><td>${escapeHtml(b.name)}${b.notOut ? ' <span class="notout" title="Not out">*</span>' : ''}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.strikeRate}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No batting data</td></tr>';

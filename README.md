@@ -47,16 +47,28 @@ Feature status:
 | M5 fan chat | Done — 5 msgs/10s/user/match, moderation → 422 |
 | M6 AI commentary + ask | Done — async commentary, grounded answers/refusals |
 | M7 product quality | Done — responsive UI, loading/empty/error, a11y basics |
-| Bonus: Redis, summaries, push, voice, Bedrock | Optional via env vars |
+| Player scorecard + MOTM | Done — batting/bowling aggregates, 4s/6s, SR/eco, dismissal kinds |
+| PWA install + offline scorecard | Done — manifest/SW, install prompt, cached scorecard fallback |
+| Bonus: Redis, summaries, push wicket alerts, voice ask, Bedrock | Optional via env vars/browser support |
 
 AI usage log: `npm test` runs with no external AI keys, so commentary/ask/moderation use deterministic fallbacks. When `AI_PROVIDER` plus keys are configured, Gemini/Groq/OpenRouter/Bedrock are used only for wording/classification; answers still come from stored stats and refuse unknowns.
+
+## 60-second demo
+
+1. Open the live link in an incognito window and sign up as a fan.
+2. Show the live score, ball-by-ball feed, and player scorecard/man of the match.
+3. Submit a prediction for the next over, send a normal chat message, then an abusive one to show moderation/`422`.
+4. Use **Ask the match**: ask "who is the top scorer?" then an unknown question to show the refusal.
+5. If admin login is ready, open `/admin` and simulate one ball.
 
 ## Contract
 
 - `GET /api/health` → `{ "status": "ok" }`
+- `GET /api/ready` → `{ "ready": true, "status": "ok", "uptime": <seconds> }` (503 if DB is unavailable)
 - `POST /api/auth/signup` `{email,password,name}` / `POST /api/auth/login` `{email,password}` → `{ token, user }`
 - `GET /api/matches`, `GET /api/matches/:id`, `GET /api/matches/:id/balls?since=<seq>` → `{ balls: [...] }`
 - `GET /api/matches/:id/leaderboard` → `{ leaderboard: [...] }`
+- `GET /api/matches/:id/scorecard` → `{ scorecard: { innings, battingTeam, bowlingTeam, batsmen, bowlers, cycle } }`
 - `GET /api/matches/:id/chat`, `POST /api/matches/:id/chat` `{text}`
 - `POST /api/matches/:id/ask` `{question}` → `{ answer }`
 - `POST /api/matches/:id/predictions` `{innings, over, bucket}` where bucket is `0-5`, `6-10`, `11+`
@@ -95,4 +107,4 @@ npm test
 
 ## PWA / offline
 
-`public/manifest.json` + `public/sw.js` cache the app shell and API reads. The last scoreboard is also kept in `localStorage`, so the scorecard can render from cache when the network drops.
+`public/manifest.json` + `public/sw.js` cache the app shell and API reads. The last scoreboard and player scorecard are also kept in `localStorage`, so both can render from cache when the network drops; the scorecard card marks itself as `offline cache`.
