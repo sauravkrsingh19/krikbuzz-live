@@ -77,6 +77,10 @@ test('krikbuzz live contract', async (t) => {
   assert.equal(res.status, 200);
   assert.equal(res.body.ready, true);
 
+  res = await api(port, '/api/realtime');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.mode, 'local');
+
   res = await api(port, '/api/matches');
   assert.equal(res.status, 200);
   assert.ok(res.body.matches.some((m) => m.id === 'demo'));

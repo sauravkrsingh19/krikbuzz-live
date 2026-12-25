@@ -65,6 +65,7 @@ AI usage log: `npm test` runs with no external AI keys, so commentary/ask/modera
 
 - `GET /api/health` → `{ "status": "ok" }`
 - `GET /api/ready` → `{ "ready": true, "status": "ok", "uptime": <seconds> }` (503 if DB is unavailable)
+- `GET /api/realtime` → `{ "mode": "local" | "redis" }`
 - `POST /api/auth/signup` `{email,password,name}` / `POST /api/auth/login` `{email,password}` → `{ token, user }`
 - `GET /api/matches`, `GET /api/matches/:id`, `GET /api/matches/:id/balls?since=<seq>` → `{ balls: [...] }`
 - `GET /api/matches/:id/leaderboard` → `{ leaderboard: [...] }`
@@ -91,7 +92,7 @@ Fans predict the next unstarted over. The target is locked once the first ball o
 
 ## Optional scale / bonus features
 
-- **Redis pub/sub WS fan-out (G1):** set `REDIS_URL` to fan ball/chat/leaderboard events across multiple app instances. Without it the hub runs single-process.
+- **Redis pub/sub WS fan-out (G1):** set `REDIS_URL` and run multiple app instances to fan ball/chat/leaderboard/AI/summary events across them; `GET /api/realtime` reports `mode: "redis"`. Without it the hub runs single-process. For a correct multi-instance demo, run one simulator leader and share the DB (SQLite is per-instance; Redis only fans out events).
 - **AI innings summary (G2):** when an innings ends, a grounded 3-highlight summary is generated, stored and pushed over WS.
 - **Push notifications:** set `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`, click “Alerts” in the UI, and wicket alerts are sent via web push.
 - **Voice ask:** browsers with Web Speech API show a “Mic” button that fills and submits Ask the match.

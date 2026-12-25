@@ -125,6 +125,10 @@ export function createApp({ db }) {
     }
   });
 
+  app.get('/api/realtime', (req, res) => {
+    res.json({ mode: req.app.locals.realtime?.mode || 'local' });
+  });
+
   app.post('/api/auth/signup', authRateLimit, ah(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');

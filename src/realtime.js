@@ -68,7 +68,7 @@ export function attachRealtime(server, db, { redisUrl = process.env.REDIS_URL ||
 
   function emit(event) {
     if (useRedis && publisher) {
-      publisher.publish(CHANNEL, JSON.stringify(event)).catch(() => {});
+      publisher.publish(CHANNEL, JSON.stringify(event)).catch(() => localHandle(event));
       return;
     }
     localHandle(event);
@@ -123,6 +123,7 @@ export function attachRealtime(server, db, { redisUrl = process.env.REDIS_URL ||
 
   return {
     wss,
+    mode: useRedis ? 'redis' : 'local',
     broadcast(matchId, payload) {
       emit({ matchId, event: 'message', payload });
     },
