@@ -11,7 +11,8 @@ const state = {
   scorecardTimer: null,
   authMode: 'login',
   lastFocus: null,
-  leaderboard: []
+  leaderboard: [],
+  matches: []
 };
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,7 @@ const els = {
   authArea: $('authArea'),
   connBadge: $('connBadge'),
   matchSelect: $('matchSelect'),
+  matchChips: $('matchChips'),
   installBtn: $('installBtn'),
   pushBtn: $('pushBtn'),
   askMic: $('askMic'),
@@ -51,6 +53,26 @@ const els = {
   authMsg: $('authMsg'),
   authToggle: $('authToggle')
 };
+
+const TEAM_FLAGS = {
+  India: 'in',
+  Australia: 'au',
+  England: 'eng',
+  'South Africa': 'za',
+  Pakistan: 'pk',
+  'New Zealand': 'nz',
+  'West Indies': 'wi',
+  'Sri Lanka': 'lk'
+};
+
+function flagHtml(team) {
+  const code = TEAM_FLAGS[team];
+  return code ? `<img class="flag" src="/flags/${code}.svg" alt="" aria-hidden="true">` : '';
+}
+
+function teamLabel(team) {
+  return `${flagHtml(team)}<span>${escapeHtml(team)}</span>`;
+}
 
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {
@@ -153,7 +175,7 @@ function renderScore(scoreboard) {
       </div>`;
     els.scoreBody.dataset.rendered = '1';
   }
-  els.scoreBody.querySelector('.score-team').textContent = c.battingTeam;
+  els.scoreBody.querySelector('.score-team').innerHTML = teamLabel(c.battingTeam);
   els.scoreBody.querySelector('.innings-tag').textContent = `Inn ${c.innings} · Cycle ${c.cycle}`;
   const runsEl = els.scoreBody.querySelector('.score-runs');
   const nextScore = `${c.runs}/${c.wickets}`;
@@ -165,10 +187,10 @@ function renderScore(scoreboard) {
   runsEl.textContent = nextScore;
   els.scoreBody.querySelector('.overs').textContent = `${c.oversText} ov`;
   els.scoreBody.querySelector('.score-rr').textContent = c.runRate;
-  els.scoreBody.querySelector('.score-bowl').textContent = c.bowlingTeam;
+  els.scoreBody.querySelector('.score-bowl').innerHTML = teamLabel(c.bowlingTeam);
   const inningsHtml = (scoreboard.innings || []).map((inn) => `
     <div class="inning-pill${inn.complete ? ' complete' : ''}">
-      <strong>${escapeHtml(inn.battingTeam)} ${inn.runs}/${inn.wickets}</strong>
+      <strong>${flagHtml(inn.battingTeam)}${escapeHtml(inn.battingTeam)} ${inn.runs}/${inn.wickets}</strong>
       ${inn.oversText} ov · RR ${inn.runRate}${inn.complete ? ' · done' : ''}
     </div>`).join('');
   if (els.inningsList.dataset.html !== inningsHtml) {
@@ -491,6 +513,17 @@ document.addEventListener('visibilitychange', () => {
   if (!state.ws || state.ws.readyState > WebSocket.OPEN) connectWS();
 });
 
+function renderMatchChips(matches) {
+  if (!els.matchChips) return;
+  els.matchChips.innerHTML = (matches || []).map((m) => `
+    <button type="button" class="match-chip${m.id === state.matchId ? ' active' : ''}" data-match="${escapeHtml(m.id)}">
+      ${flagHtml(m.team1)}${flagHtml(m.team2)}<span>${escapeHtml(m.team1)} v ${escapeHtml(m.team2)}</span>
+    </button>`).join('');
+  els.matchChips.querySelectorAll('.match-chip').forEach((btn) => {
+    btn.addEventListener('click', () => selectMatch(btn.dataset.match));
+  });
+}
+
 async function selectMatch(matchId) {
   if (!matchId || matchId === state.matchId) return;
   if (state.ws) {
@@ -499,6 +532,7 @@ async function selectMatch(matchId) {
   }
   state.matchId = matchId;
   state.lastSeq = Number(localStorage.getItem(`kb_lastSeq_${state.matchId}`) || 0);
+  renderMatchChips(state.matches);
   els.feed.innerHTML = '';
   els.feedEmpty.style.display = '';
   els.feedEmpty.textContent = 'Loading deliveries…';
@@ -527,6 +561,8 @@ async function loadMatches() {
     els.matchSelect.onchange = () => selectMatch(els.matchSelect.value);
     state.matchId = preferred.id;
     state.lastSeq = Number(localStorage.getItem(`kb_lastSeq_${state.matchId}`) || 0);
+    state.matches = matches;
+    renderMatchChips(matches);
     await Promise.all([refreshMatch(), loadLeaderboard(), loadChat(), loadRecentBalls(), loadScorecard()]);
     connectWS();
   } catch (err) {

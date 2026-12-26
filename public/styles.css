@@ -62,15 +62,11 @@ body::before {
   background-clip: text;
   color: transparent;
 }
-.brand::before {
-  content: "";
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 30%, #fff8 0 12%, transparent 13%),
-    conic-gradient(from 210deg, #d33 0 25%, #f4f7ff 0 50%, #2563eb 0 75%, #d33 0);
-  box-shadow: 0 0 14px rgba(56,189,248,.45);
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  box-shadow: 0 8px 22px rgba(56,189,248,.28), inset 0 0 0 1px rgba(255,255,255,.16);
 }
 .brand span { color: var(--accent-2); }
 .auth-area { display: flex; gap: 8px; align-items: center; }
@@ -113,6 +109,26 @@ body::before {
 .card:hover { transform: translateY(-2px); border-color: rgba(148,163,255,.28); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .head-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.match-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: thin; }
+.match-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.05);
+  color: var(--text);
+  font-weight: 800;
+  font-size: .82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.match-chip.active { border-color: rgba(56,189,248,.55); background: rgba(56,189,248,.12); }
+.match-chip .flag { width: 26px; height: 18px; margin-right: 0; }
+.flag { width: 22px; height: 16px; object-fit: cover; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,.35); vertical-align: -2px; margin-right: 6px; }
+.score-bowl .flag, .score-team .flag { margin-right: 6px; }
+.inning-pill .flag { margin-right: 6px; }
 select {
   font: inherit;
   color: var(--text);

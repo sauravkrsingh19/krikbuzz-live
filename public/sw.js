@@ -1,5 +1,5 @@
-const CACHE = 'krikbuzz-live-v7';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'krikbuzz-live-v8';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png', '/flags/in.svg', '/flags/au.svg', '/flags/eng.svg', '/flags/za.svg', '/flags/pk.svg', '/flags/nz.svg', '/flags/wi.svg', '/flags/lk.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
